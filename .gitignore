@@ -1,0 +1,20 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.db
+dist/
+.DS_Store
+
+# Local development files
+/.claude/
+/.codex/
+/AGENTS.md
+/CLAUDE.md
+/CLAUDE_TO_CODEX.md
+/CODEX_TO_CLAUDE.md
+/docs/CODEX_*.md
+/docs/СТИЛЬ_КОДА.md
+/docs/ХОД_РАЗРАБОТКИ.md
+/docs/ДЕПЛОЙ_ВАРИАНТЫ.md
+/docs/superpowers/

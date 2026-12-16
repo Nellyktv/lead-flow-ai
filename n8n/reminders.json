@@ -1,0 +1,452 @@
+{
+  "name": "Lead Flow — напоминания",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "37e00734-25d9-453f-908b-3c82ea82fe65",
+      "name": "Каждую минуту",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.API_BASE_URL + '/n8n/reminders/due' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-service-token",
+              "value": "={{ $env.N8N_SERVICE_TOKEN.trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "8f467fe7-986e-4883-a4c4-d20b627968d1",
+      "name": "Получить напоминания",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "id": "9cbd5bc6-9ac3-4595-aa14-2b555bb8f4b9",
+      "name": "Разделить заявки",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [400, 0]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "26422513-2e49-4d2b-82b6-d61bc16b23bb",
+      "name": "По одной заявке",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [600, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "df9534ac-6b97-45cc-8917-70156f6b3c74",
+              "leftValue": "={{ $json.ownerNotified }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "23ffbf72-a719-44e1-8f38-f1abe6ef7fab",
+      "name": "Владелица уже получила сообщение?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [820, 100]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.OWNER_TELEGRAM_ID }}",
+        "text": "=Заявка {{ $json.leadId }} всё ещё ждёт решения. Откройте её карточку и выберите «Беру» или «Отказ».",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "={{ 'none' }}"
+        }
+      },
+      "id": "c1b4f234-fe77-46df-b16f-1831649c0306",
+      "name": "Напомнить владелице",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1030, 220],
+      "credentials": {
+        "telegramApi": {
+          "name": "Lead Flow Telegram"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.API_BASE_URL + '/n8n/reminders/' + $('По одной заявке').item.json.leadId + '/sent?recipient=owner' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-service-token",
+              "value": "={{ $env.N8N_SERVICE_TOKEN.trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "7dbc9f0d-0f3a-45d7-8bcf-908f6223b0b9",
+      "name": "Отметить доставку владелице",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1250, 220],
+      "onError": "continueErrorOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.API_BASE_URL + '/n8n/reminders/due?leadId=' + $('По одной заявке').item.json.leadId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-service-token",
+              "value": "={{ $env.N8N_SERVICE_TOKEN.trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "82273b67-091a-4650-b996-4ebaf85fe448",
+      "name": "Проверить заявку перед отправкой",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1460, 40],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a6c1e223-ece2-4357-87a1-532cf81a58a6",
+              "leftValue": "={{ $json.items.length === 1 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "544f3f92-fdaa-4d0a-92e1-8a83de25d51b",
+      "name": "Клиенту пора писать?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1680, 40]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.items[0].clientTelegramId }}",
+        "text": "Вашу заявку видим, скоро ответим.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "={{ 'none' }}"
+        }
+      },
+      "id": "e491fa75-0f00-46e8-9aa4-562bf5453e5b",
+      "name": "Написать клиенту",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1880, 0],
+      "credentials": {
+        "telegramApi": {
+          "name": "Lead Flow Telegram"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.API_BASE_URL + '/n8n/reminders/' + $('По одной заявке').item.json.leadId + '/sent' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-service-token",
+              "value": "={{ $env.N8N_SERVICE_TOKEN.trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "884ab196-7456-4c31-adb3-7409a24c0b43",
+      "name": "Отметить доставку клиенту",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2090, 0],
+      "onError": "continueErrorOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Каждую минуту": {
+      "main": [
+        [
+          {
+            "node": "Получить напоминания",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Получить напоминания": {
+      "main": [
+        [
+          {
+            "node": "Разделить заявки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Разделить заявки": {
+      "main": [
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "По одной заявке": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Владелица уже получила сообщение?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Владелица уже получила сообщение?": {
+      "main": [
+        [
+          {
+            "node": "Проверить заявку перед отправкой",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Напомнить владелице",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Напомнить владелице": {
+      "main": [
+        [
+          {
+            "node": "Отметить доставку владелице",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отметить доставку владелице": {
+      "main": [
+        [
+          {
+            "node": "Проверить заявку перед отправкой",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить заявку перед отправкой": {
+      "main": [
+        [
+          {
+            "node": "Клиенту пора писать?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Клиенту пора писать?": {
+      "main": [
+        [
+          {
+            "node": "Написать клиенту",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Написать клиенту": {
+      "main": [
+        [
+          {
+            "node": "Отметить доставку клиенту",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отметить доставку клиенту": {
+      "main": [
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "По одной заявке",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Minsk",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "versionId": "590c4ecf-8380-4919-9455-8d47ac329454",
+  "pinData": {}
+}

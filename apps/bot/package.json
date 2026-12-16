@@ -1,0 +1,16 @@
+{
+  "name": "bot",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=../../.env --experimental-transform-types --loader ../../scripts/dev-resolver.mjs src/main.ts",
+    "test": "vitest run --maxWorkers=1",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "grammy": "1.48.0",
+    "shared": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

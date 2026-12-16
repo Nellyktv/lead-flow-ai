@@ -1,0 +1,66 @@
+import { randomBytes } from 'node:crypto';
+import type { Invite, PrismaClient } from '@prisma/client';
+import type { BotInvite, BotStart, BotStartResult } from 'shared';
+
+const INVITE_RANDOM_BYTES = 24;
+const MS_PER_DAY = 86_400_000;
+type InviteUsage = Pick<Invite, 'id' | 'uses' | 'maxUses' | 'expiresAt'>;
+
+export const createInvite = async (
+  db: PrismaClient,
+  { maxUses, days }: Pick<BotInvite, 'maxUses' | 'days'>,
+) => {
+  const expiresAt = new Date(Date.now() + days * MS_PER_DAY);
+  if (!Number.isFinite(expiresAt.getTime())) return null;
+
+  return db.invite.create({
+    data: {
+      code: randomBytes(INVITE_RANDOM_BYTES).toString('base64url'),
+      maxUses,
+      expiresAt,
+    },
+    select: { code: true },
+  });
+};
+
+export const redeemInvite = (
+  db: PrismaClient,
+  { telegramId, code }: BotStart,
+): Promise<BotStartResult> =>
+  db.$transaction(async (tx) => {
+    if (code === undefined) {
+      await tx.client.createMany({
+        data: { telegramId },
+        skipDuplicates: true,
+      });
+      return { ok: true };
+    }
+
+    const client = await tx.client.findUnique({ where: { telegramId } });
+    if (client) return { ok: true };
+
+    const [invite] = await tx.$queryRaw<InviteUsage[]>`
+      SELECT "id", "uses", "maxUses", "expiresAt"
+      FROM "Invite" WHERE "code" = ${code} FOR UPDATE
+    `;
+    if (!invite) return { ok: false, reason: 'invalid' };
+
+    const activated = await tx.client.findUnique({ where: { telegramId } });
+    if (activated) return { ok: true };
+    if (invite.expiresAt.getTime() <= Date.now())
+      return { ok: false, reason: 'expired' };
+    if (invite.uses >= invite.maxUses)
+      return { ok: false, reason: 'exhausted' };
+
+    const inserted = await tx.client.createMany({
+      data: { telegramId, inviteId: invite.id },
+      skipDuplicates: true,
+    });
+    if (!inserted.count) return { ok: true };
+
+    await tx.invite.update({
+      where: { id: invite.id },
+      data: { uses: { increment: 1 } },
+    });
+    return { ok: true };
+  });

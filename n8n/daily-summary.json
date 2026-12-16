@@ -1,0 +1,107 @@
+{
+  "name": "Lead Flow — вечерняя сводка",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 21 * * *"
+            }
+          ]
+        }
+      },
+      "id": "da328192-537a-4639-ad6f-af3180806919",
+      "name": "Каждый вечер в 21:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.API_BASE_URL + '/n8n/stats/daily?date=' + $now.toISODate() }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-service-token",
+              "value": "={{ $env.N8N_SERVICE_TOKEN.trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "8e8b4d3b-dc13-4868-9ca9-006369a8f4df",
+      "name": "Сводка за день",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [230, 0]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.OWNER_TELEGRAM_ID }}",
+        "text": "=Итоги за {{ $now.toFormat('dd.MM.yyyy') }}\nЗаявок: {{ $json.total }} · Взято: {{ $json.taken }} · Отказов: {{ $json.rejected }}\nЧастые услуги: {{ $json.topServices.length ? $json.topServices.map(s => s.title + ' — ' + s.count).join(', ') : 'нет' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "={{ 'none' }}"
+        }
+      },
+      "id": "fbf1bad1-9a42-43ba-935b-321551788ad1",
+      "name": "Отправить сводку",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [460, 0],
+      "credentials": {
+        "telegramApi": {
+          "name": "Lead Flow Telegram"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Каждый вечер в 21:00": {
+      "main": [
+        [
+          {
+            "node": "Сводка за день",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сводка за день": {
+      "main": [
+        [
+          {
+            "node": "Отправить сводку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Minsk",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "versionId": "436d9a2a-3469-47e2-af7e-e4d1ce61baae",
+  "pinData": {}
+}
