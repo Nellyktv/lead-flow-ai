@@ -5,6 +5,7 @@ import { t } from '../../shared/i18n/t';
 import { useLeadFilterStore } from '../../store/LeadFilterStore';
 import { LeadList } from './components/LeadList';
 import { StatusFilter } from './components/StatusFilter';
+import { TrialPanel } from './components/TrialPanel';
 import { useLeads } from './hooks/useLeads';
 import styles from './LeadsPage.module.css';
 
@@ -17,6 +18,7 @@ export const LeadsPage = () => {
 
   return (
     <>
+      <TrialPanel role={role} />
       <div className={styles.pageHeading}>
         <h1>{t('leads.heading')}</h1>
         <StatusFilter status={status} onChange={setStatus} />

@@ -61,6 +61,7 @@ export {
   panelLeadSchema,
   panelListItemSchema,
   panelListSchema,
+  panelTrialsSchema,
   panelLoginSchema,
   panelMessageSchema,
   panelRoleSchema,

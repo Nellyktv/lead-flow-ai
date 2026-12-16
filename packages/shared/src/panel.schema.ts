@@ -41,6 +41,13 @@ export const panelMessageSchema = z.object({
 export const panelListSchema = z.object({
   items: z.array(panelListItemSchema),
 });
+export const panelTrialsSchema = panelListSchema.extend({
+  url: z
+    .string()
+    .regex(/^https:\/\/t\.me\/[a-zA-Z0-9_]{5,32}\?start=trial_[\w-]{32}$/u)
+    .nullable(),
+  connected: z.boolean(),
+});
 export const panelDetailSchema = z.object({
   lead: panelLeadSchema,
   messages: z.array(panelMessageSchema),

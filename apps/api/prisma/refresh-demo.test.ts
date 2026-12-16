@@ -43,7 +43,9 @@ describe('обновление демо-заявок', () => {
     ).resolves.toBe(refreshed);
     expect(seedDemoLeads).toHaveBeenCalledTimes(refreshed ? 1 : 0);
     expect(db.lead.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { isDemo: true } }),
+      expect.objectContaining({
+        where: { isDemo: true, conversation: { client: { trial: null } } },
+      }),
     );
   });
 });

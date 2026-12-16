@@ -24,10 +24,10 @@ interface LeadsOptions {
 const listRequestSchema = z.object({
   query: z.strictObject({ status: z.enum(LEAD_STATUSES).optional() }),
 });
-const detailRequestSchema = z.object({
+export const detailRequestSchema = z.object({
   params: z.object({ id: leadIdSchema }),
 });
-const statusRequestSchema = detailRequestSchema.extend({
+export const statusRequestSchema = detailRequestSchema.extend({
   body: panelStatusSchema,
 });
 

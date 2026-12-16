@@ -52,6 +52,10 @@ const run = async () => {
     await start({
       dist: fileURLToPath(new URL('../apps/web/dist/', import.meta.url)),
       webhookSecret,
+      trialBotUsername: async () => {
+        await bot.init();
+        return bot.botInfo.username;
+      },
       handleUpdate: async (update) => {
         await bot.init();
         await bot.handleUpdate(update);

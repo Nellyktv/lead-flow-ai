@@ -17,7 +17,10 @@ interface AppOptions extends Omit<FastifyServerOptions, 'trustProxy'> {
   bot?: BotOptions;
   llm?: LlmClient;
   n8n?: N8nOptions;
-  panel?: PanelCredentials & { db?: ReturnType<typeof getDb> };
+  panel?: PanelCredentials & {
+    db?: ReturnType<typeof getDb>;
+    trialBotUsername?: string;
+  };
   trustProxy?: number;
   trustProxyIp?: string;
 }
@@ -92,6 +95,8 @@ export const createApp = ({
   }
   if (panel) {
     app.register(panelRouter, {
+      trialBotUsername:
+        render?.trialBotUsername ?? process.env.TELEGRAM_BOT_USERNAME,
       ...panel,
       prefix: render ? '/api' : '',
       cloudflare: Boolean(render),

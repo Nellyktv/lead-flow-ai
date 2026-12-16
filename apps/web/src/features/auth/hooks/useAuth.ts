@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { login, loginDemo, logout } from '../../../api/auth.api';
+import { login, loginDemo, loginTrial, logout } from '../../../api/auth.api';
 import { setSession, type PanelSession } from '../../../api/panel-query-client';
 import { notifySessionChange } from '../session-sync';
 
@@ -21,6 +21,10 @@ export const useAuth = () => {
     mutationFn: logout,
     onSuccess: () => handleSessionChange(null),
   });
+  const startTrial = useMutation({
+    mutationFn: loginTrial,
+    onSuccess: handleSessionChange,
+  });
 
-  return { signIn, signOut };
+  return { signIn, signOut, startTrial };
 };

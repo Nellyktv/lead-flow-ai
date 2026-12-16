@@ -96,7 +96,10 @@ describe('правила вёрстки при ширине 375 пикселей
     const password = await screen.findByLabelText(/пароль/i);
     const submit = screen.getByRole('button', { name: /^войти$/i });
     const demo = screen.getByRole('button', {
-      name: /войти как демо|демо-вход/i,
+      name: 'Открыть демо-панель',
+    });
+    const trial = screen.getByRole('button', {
+      name: 'Создать тестовую заявку',
     });
     const card = password.closest('.login-card');
 
@@ -106,12 +109,16 @@ describe('правила вёрстки при ширине 375 пикселей
     expect(getDeclaration(rules, card, 'min-width')).toBe('0px');
     expect(getDeclaration(rules, password, 'max-width')).toBe('100%');
 
+    await user.tab();
+    expect(trial).toHaveFocus();
+    await user.tab();
+    expect(demo).toHaveFocus();
+    await user.tab();
+    expect(password).toHaveFocus();
     await user.type(password, 'fictional-password');
     await user.tab();
     expect(submit).toHaveFocus();
-    await user.tab();
-    expect(demo).toHaveFocus();
-    for (const control of [password, submit, demo]) {
+    for (const control of [password, submit, demo, trial]) {
       expect(getDeclaration(rules, control, 'min-height')).toBe(CONTROL_HEIGHT);
     }
   });

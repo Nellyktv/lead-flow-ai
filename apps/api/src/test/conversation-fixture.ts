@@ -15,11 +15,13 @@ export const TELEGRAM_ID = '99999992';
 const CLIENT = {
   id: 'test-client',
   telegramId: TELEGRAM_ID,
+  trialMode: false,
   inviteId: 'test-invite',
 };
 export const MODEL_CLIENT = {
   id: 'test-model-usage',
   telegramId: 'lead-flow:model-usage',
+  trialMode: false,
   inviteId: null,
 };
 export const CONVERSATION = {

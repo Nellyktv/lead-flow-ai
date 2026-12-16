@@ -7,23 +7,49 @@ const findAcceptedMessage = (
   db: Prisma.TransactionClient,
   { updateId, telegramId, text }: BotMessage,
 ) =>
-  db.message.findUnique({
-    where: {
-      updateId: BigInt(updateId),
-      text,
-      conversation: { client: { telegramId } },
-    },
-    select: {
-      id: true,
-      conversationId: true,
-      conversation: { select: { clarificationsAsked: true } },
-      reply: { select: { text: true, replyLeadId: true } },
-    },
-  });
+  db.message
+    .findUnique({
+      where: {
+        updateId: BigInt(updateId),
+        text,
+        conversation: {
+          client: {
+            OR: [
+              { telegramId },
+              {
+                trial: {
+                  account: { telegramId },
+                  expiresAt: { gt: new Date() },
+                },
+              },
+            ],
+          },
+        },
+      },
+      select: {
+        id: true,
+        conversationId: true,
+        conversation: {
+          select: {
+            clarificationsAsked: true,
+            client: { select: { trial: { select: { id: true } } } },
+          },
+        },
+        reply: { select: { text: true, replyLeadId: true } },
+      },
+    })
+    .then(
+      (row) =>
+        row && {
+          ...row,
+          trial: Boolean(row.conversation.client?.trial),
+        },
+    );
 
 export interface BotTurn {
   id: number;
   conversationId: string;
+  trial?: boolean;
 }
 
 export const getMessageReply = (message: {
@@ -45,9 +71,22 @@ export const saveIncomingMessage = async (
   try {
     return await db.$transaction(async (tx) => {
       const { telegramId, text, updateId } = message;
-      const client = await tx.client.findUnique({ where: { telegramId } });
+      const client = await tx.client.findUnique({
+        where: { telegramId },
+        select: {
+          id: true,
+          trialMode: true,
+          activeTrial: { select: { clientId: true, expiresAt: true } },
+        },
+      });
       if (!client) return { reason: 'start_required' } as const;
 
+      const trial = client.activeTrial;
+      if (
+        (client.trialMode && !trial) ||
+        (trial && (!trial.clientId || trial.expiresAt.getTime() <= Date.now()))
+      )
+        return { reason: 'trial_expired' } as const;
       const accepted = await findAcceptedMessage(tx, message);
       if (accepted) return { accepted };
 
@@ -58,10 +97,11 @@ export const saveIncomingMessage = async (
           : ({ reason: 'daily_limit' } as const);
       }
 
+      const clientId = trial?.clientId ?? client.id;
       const conversation = await tx.conversation.upsert({
-        where: { clientId: client.id },
-        create: { clientId: client.id },
-        update: { clientId: client.id },
+        where: { clientId },
+        create: { clientId },
+        update: { clientId },
       });
       const { id } = await tx.message.create({
         data: {
@@ -77,6 +117,7 @@ export const saveIncomingMessage = async (
           id,
           conversationId: conversation.id,
           conversation,
+          trial: Boolean(trial),
           reply: null,
         },
       };

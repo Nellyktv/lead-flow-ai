@@ -28,7 +28,9 @@ export const seedDemoLeads = (db: PrismaClient, leads: DemoLead[]) =>
           },
         },
       });
-      await tx.lead.deleteMany({ where: { isDemo: true } });
+      await tx.lead.deleteMany({
+        where: { isDemo: true, conversation: { clientId: { in: clientIds } } },
+      });
       await tx.conversation.deleteMany({
         where: { clientId: { in: clientIds }, lead: null },
       });

@@ -47,7 +47,8 @@ export const botRouter: FastifyPluginAsync<BotOptions> = async (
   const controller = createBotController({
     redeemInvite: (body) => redeemInvite(db, body),
     createInvite: (body) => createInvite(db, body),
-    changeStatus: (id, status) => changeStatus(db, id, status),
+    changeStatus: (id, status) =>
+      changeStatus(db, id, status, { isDemo: false }),
     ownerTelegramId,
     conversation: createConversationService(options),
     logger: app.log,

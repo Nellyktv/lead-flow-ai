@@ -16,6 +16,11 @@ export const loginDemo = async () => {
   return panelSessionSchema.parse(data);
 };
 
+export const loginTrial = async () => {
+  const { data } = await api.post('/auth/trial');
+  return panelSessionSchema.parse(data);
+};
+
 export const logout = async () => {
   await api.post('/auth/logout');
 };

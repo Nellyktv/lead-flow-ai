@@ -21,6 +21,8 @@ describe('активация приглашений', () => {
   beforeEach(() => {
     db = createDb('postgresql://test:test@127.0.0.1:1/unused');
     vi.spyOn(db, '$transaction').mockImplementation((run) => run(db));
+    vi.spyOn(db.client, 'updateMany').mockResolvedValue({ count: 0 });
+    vi.spyOn(db.demoTrial, 'updateMany').mockResolvedValue({ count: 0 });
     vi.spyOn(db, '$queryRaw').mockResolvedValue([INVITE]);
     vi.spyOn(db.client, 'findUnique').mockResolvedValue(null);
     vi.spyOn(db.client, 'createMany').mockResolvedValue({ count: 1 });
@@ -67,6 +69,7 @@ describe('активация приглашений', () => {
       id: 'test-client',
       inviteId: INVITE_ID,
       telegramId: TELEGRAM_ID,
+      trialMode: false,
     });
 
     await expect(redeemInvite(db, REQUEST)).resolves.toEqual({ ok: true });
@@ -79,6 +82,7 @@ describe('активация приглашений', () => {
       id: 'test-client',
       inviteId: 'previous-invite',
       telegramId: TELEGRAM_ID,
+      trialMode: false,
     });
 
     await expect(redeemInvite(db, REQUEST)).resolves.toEqual({ ok: true });

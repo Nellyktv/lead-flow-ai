@@ -161,6 +161,25 @@
 .detailSection {
   overflow-wrap: anywhere;
 }
+.trialPanel {
+  display: grid;
+  gap: 0.75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--ink);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-bottom: 2rem;
+  overflow-wrap: anywhere;
+}
+.trialPanel > :is(a, button) {
+  justify-self: start;
+  max-width: 100%;
+  text-decoration: none;
+}
+.trialStatus {
+  font-weight: 650;
+  color: var(--ink);
+}
 @media (max-width: 42rem) {
   .detailGrid {
     grid-template-columns: minmax(0, 1fr);

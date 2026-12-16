@@ -7,16 +7,22 @@ export const createLead = (
   fields: LeadFields,
   missing: LeadField[],
   db: Prisma.TransactionClient = getDb(),
+  trial = false,
 ) =>
   db.lead.create({
-    data: { conversationId, fields, missing, outbox: { create: {} } },
+    data: {
+      conversationId,
+      fields,
+      missing,
+      ...(trial ? { isDemo: true } : { outbox: { create: {} } }),
+    },
   });
 
 export const changeStatus = async (
   db: Prisma.TransactionClient,
   id: string,
   status: LeadDecision,
-  visibility: Pick<Prisma.LeadWhereUniqueInput, 'isDemo'> = {},
+  visibility: Pick<Prisma.LeadWhereUniqueInput, 'isDemo' | 'conversation'> = {},
 ) => {
   const where = { id, ...visibility };
   const { count } = await db.lead.updateMany({

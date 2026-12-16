@@ -75,7 +75,7 @@ button:disabled {
   background-size: 32px 32px;
 }
 .login-card {
-  width: min(100%, 29rem);
+  width: min(100%, 36rem);
   min-width: 0;
   padding: clamp(1.5rem, 5vw, 3rem);
   background: var(--paper);
@@ -83,7 +83,7 @@ button:disabled {
   border-top: 0.35rem solid var(--ink);
   box-shadow: 0 12px 32px #29392e0d;
   display: grid;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 .login-card h1 {
   font-size: clamp(2rem, 5vw, 2.9rem);
@@ -92,6 +92,22 @@ button:disabled {
 .login-actions {
   display: grid;
   gap: 0.75rem;
+}
+.login-demo {
+  display: grid;
+  gap: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.login-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.login-form {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.login-form h2 {
+  font-size: 1.2rem;
 }
 .login-form label {
   display: grid;

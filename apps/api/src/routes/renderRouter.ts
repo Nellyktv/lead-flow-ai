@@ -6,13 +6,21 @@ import { compareSecret } from '../utils/compare-secret.js';
 import { setServiceErrorHandler } from '../middleware/serviceError.js';
 
 export interface RenderOptions {
+  trialBotUsername?: () => Promise<string>;
   dist: string;
   webhookSecret: string;
   handleUpdate: (body: unknown) => Promise<void>;
 }
 
 const updateSchema = z.looseObject({ update_id: z.int().nonnegative() });
-const PANEL_ROUTES = ['/', '/login', '/leads', '/leads/:id', '/stats'];
+const PANEL_ROUTES = [
+  '/',
+  '/login',
+  '/leads',
+  '/leads/:id',
+  '/trials/:id',
+  '/stats',
+];
 
 export const renderRouter: FastifyPluginAsync<RenderOptions> = async (
   app,

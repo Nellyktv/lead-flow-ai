@@ -7,10 +7,11 @@ import styles from '../LeadsPage.module.css';
 
 interface Props {
   lead: PanelLead;
+  trial?: boolean;
 }
 
-export const LeadActions = ({ lead }: Props) => {
-  const changeStatus = useChangeStatus(lead.id);
+export const LeadActions = ({ lead, trial = false }: Props) => {
+  const changeStatus = useChangeStatus(lead.id, trial);
 
   const handleChange = (status: LeadDecision) => changeStatus.mutate(status);
 

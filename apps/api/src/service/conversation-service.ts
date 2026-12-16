@@ -43,7 +43,13 @@ const saveAgentAction = async (
     const { conversationId } = turn;
     const lead =
       action.type === 'save_lead'
-        ? await createLead(conversationId, action.fields, action.missing, tx)
+        ? await createLead(
+            conversationId,
+            action.fields,
+            action.missing,
+            tx,
+            turn.trial,
+          )
         : null;
 
     if (action.type === 'ask_clarification') {
@@ -53,12 +59,13 @@ const saveAgentAction = async (
       });
     }
     return saveMessageReply(tx, turn, {
-      reply: getReply(action, config),
+      reply: turn.trial && lead ? ru.trialAccepted : getReply(action, config),
       leadId: lead?.id ?? null,
     });
   });
 
-  if (action.type !== 'save_lead' || !result.leadId) return result;
+  if (turn.trial || action.type !== 'save_lead' || !result.leadId)
+    return result;
   return {
     ...result,
     ownerCard: {
@@ -112,6 +119,8 @@ export const createConversationService = ({
       localDate,
     );
     if (!accepted) {
+      if (reason === 'trial_expired')
+        return { reply: ru.trialExpired, leadId: null, ownerCard: null };
       const reply =
         reason === 'start_required'
           ? botReplies.startRequired

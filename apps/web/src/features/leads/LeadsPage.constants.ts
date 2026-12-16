@@ -1,6 +1,8 @@
 import { LEAD_FIELDS, LEAD_STATUSES, type LeadDecision } from 'shared/panel';
 import type { TextKey } from '../../shared/i18n/t';
 
+export const TRIAL_REFRESH_INTERVAL_MS = 5_000;
+
 export const STATUS_LABELS = {
   new: 'leads.status.new',
   taken: 'leads.status.taken',

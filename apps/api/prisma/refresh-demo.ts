@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import type { BusinessConfig } from 'shared';
+import { visibleLeads } from '../src/service/panel-leads-service.js';
 import { buildDemoLeads } from './demo-data.js';
 import { seedDemoLeads } from './seed-demo-leads.js';
 
@@ -17,7 +18,7 @@ export const refreshDemoLeads = async (
   { allowCreate, now = new Date() }: RefreshOptions,
 ) => {
   const newest = await db.lead.findFirst({
-    where: { isDemo: true },
+    where: visibleLeads('demo'),
     orderBy: { createdAt: 'desc' },
     select: { createdAt: true },
   });

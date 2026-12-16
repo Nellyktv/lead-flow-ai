@@ -187,10 +187,11 @@ describe('демо-данные', () => {
     await seedDemoLeads(db, leads);
 
     expect(transaction).toHaveBeenCalledTimes(2);
-    expect(tx.lead.deleteMany.mock.calls).toEqual([
-      [{ where: { isDemo: true } }],
-      [{ where: { isDemo: true } }],
-    ]);
+    const where = {
+      isDemo: true,
+      conversation: { clientId: { in: [SEED_CLIENT_ID] } },
+    };
+    expect(tx.lead.deleteMany.mock.calls).toEqual([[{ where }], [{ where }]]);
     expect(tx.client.create).toHaveBeenCalledTimes(LEAD_COUNT * 2);
     expect(stored.filter(({ isDemo }) => !isDemo)).toHaveLength(1);
     expect(stored.filter(({ isDemo }) => isDemo)).toHaveLength(LEAD_COUNT);

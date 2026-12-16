@@ -20,6 +20,7 @@ const inviteCodeSchema = z
 export const botStartSchema = z.strictObject({
   telegramId: telegramIdSchema,
   code: inviteCodeSchema.optional(),
+  updateId: z.int().nonnegative().optional(),
 });
 
 export const botMessageSchema = z.strictObject({
@@ -35,7 +36,7 @@ export const botInviteSchema = z.strictObject({
 });
 
 export const botStartResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(true), trial: z.literal(true).optional() }),
   z.object({
     ok: z.literal(false),
     reason: z.enum(['invalid', 'expired', 'exhausted']),

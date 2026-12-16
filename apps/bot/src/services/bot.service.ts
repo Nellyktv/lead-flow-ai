@@ -11,14 +11,20 @@ const INVITE_MAX_USES = 1;
 const INVITE_DAYS = 7;
 
 export const createBotService = (api: BotApi) => ({
-  start: async (telegramId: number, payload: string) => {
+  start: async (telegramId: number, payload: string, updateId?: number) => {
     const code = payload.trim() || undefined;
-    const input = botStartSchema.safeParse({ telegramId, code });
+    const input = botStartSchema.safeParse({
+      telegramId,
+      code,
+      ...(code?.startsWith('trial_') ? { updateId } : {}),
+    });
     if (!input.success) return ru.invalidInvite;
 
     const result = await api.redeemInvite(input.data);
     if (!result) return botReplies.unavailable;
-    return result.ok ? ru.welcome : ru.invalidInvite;
+    if (!result.ok)
+      return code?.startsWith('trial_') ? ru.trialInvalid : ru.invalidInvite;
+    return result.trial ? ru.trialWelcome : ru.welcome;
   },
   message: async (telegramId: number, updateId: number, text: string) => {
     if (text.length > MAX_MESSAGE_LENGTH)

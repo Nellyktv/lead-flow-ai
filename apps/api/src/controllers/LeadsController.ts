@@ -15,7 +15,7 @@ interface LeadsService {
   ) => ReturnType<typeof changeStatus>;
 }
 
-const notFound = (reply: FastifyReply) =>
+export const notFound = (reply: FastifyReply) =>
   reply.code(404).send({ error: 'not_found' });
 
 export const createLeadsController = (leads: LeadsService) => ({

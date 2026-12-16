@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Invite, PrismaClient } from '@prisma/client';
 import type { BotInvite, BotStart, BotStartResult } from 'shared';
+import { activateTrial, TRIAL_PREFIX } from './trial-service.js';
 import { getInviteTable } from '../db.js';
 
 const INVITE_RANDOM_BYTES = 24;
@@ -26,42 +27,52 @@ export const createInvite = async (
 
 export const redeemInvite = (
   db: PrismaClient,
-  { telegramId, code }: BotStart,
+  { telegramId, code, updateId }: BotStart,
 ): Promise<BotStartResult> =>
-  db.$transaction(async (tx) => {
-    if (code === undefined) {
-      await tx.client.createMany({
-        data: { telegramId },
-        skipDuplicates: true,
-      });
-      return { ok: true };
-    }
+  code?.startsWith(TRIAL_PREFIX)
+    ? activateTrial(db, telegramId, code, updateId)
+    : db.$transaction(async (tx) => {
+        await tx.client.updateMany({
+          where: { telegramId, trialMode: true },
+          data: { trialMode: false },
+        });
+        await tx.demoTrial.updateMany({
+          where: { account: { telegramId } },
+          data: { activeFor: null },
+        });
+        if (code === undefined) {
+          await tx.client.createMany({
+            data: { telegramId },
+            skipDuplicates: true,
+          });
+          return { ok: true };
+        }
 
-    const client = await tx.client.findUnique({ where: { telegramId } });
-    if (client) return { ok: true };
+        const client = await tx.client.findUnique({ where: { telegramId } });
+        if (client) return { ok: true };
 
-    const [invite] = await tx.$queryRaw<InviteUsage[]>`
+        const [invite] = await tx.$queryRaw<InviteUsage[]>`
       SELECT "id", "uses", "maxUses", "expiresAt"
       FROM ${getInviteTable(db)} WHERE "code" = ${code} FOR UPDATE
     `;
-    if (!invite) return { ok: false, reason: 'invalid' };
+        if (!invite) return { ok: false, reason: 'invalid' };
 
-    const activated = await tx.client.findUnique({ where: { telegramId } });
-    if (activated) return { ok: true };
-    if (invite.expiresAt.getTime() <= Date.now())
-      return { ok: false, reason: 'expired' };
-    if (invite.uses >= invite.maxUses)
-      return { ok: false, reason: 'exhausted' };
+        const activated = await tx.client.findUnique({ where: { telegramId } });
+        if (activated) return { ok: true };
+        if (invite.expiresAt.getTime() <= Date.now())
+          return { ok: false, reason: 'expired' };
+        if (invite.uses >= invite.maxUses)
+          return { ok: false, reason: 'exhausted' };
 
-    const inserted = await tx.client.createMany({
-      data: { telegramId, inviteId: invite.id },
-      skipDuplicates: true,
-    });
-    if (!inserted.count) return { ok: true };
+        const inserted = await tx.client.createMany({
+          data: { telegramId, inviteId: invite.id },
+          skipDuplicates: true,
+        });
+        if (!inserted.count) return { ok: true };
 
-    await tx.invite.update({
-      where: { id: invite.id },
-      data: { uses: { increment: 1 } },
-    });
-    return { ok: true };
-  });
+        await tx.invite.update({
+          where: { id: invite.id },
+          data: { uses: { increment: 1 } },
+        });
+        return { ok: true };
+      });

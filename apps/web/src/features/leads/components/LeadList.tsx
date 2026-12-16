@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { PanelListItem } from 'shared/panel';
-import { getLeadPath } from '../../../routes/routePaths';
+import { getLeadPath, getTrialPath } from '../../../routes/routePaths';
 import { t } from '../../../shared/i18n/t';
 import {
   formatDateTime,
@@ -13,9 +13,10 @@ import { StatusBadge } from './StatusBadge';
 
 interface Props {
   items: PanelListItem[];
+  trial?: boolean;
 }
 
-export const LeadList = ({ items }: Props) => {
+export const LeadList = ({ items, trial = false }: Props) => {
   if (!items.length)
     return <p className="request-state muted">{t('leads.empty')}</p>;
 
@@ -28,7 +29,10 @@ export const LeadList = ({ items }: Props) => {
 
         return (
           <li className={styles.listItem} key={id}>
-            <Link className={styles.leadLink} to={getLeadPath(id)}>
+            <Link
+              className={styles.leadLink}
+              to={trial ? getTrialPath(id) : getLeadPath(id)}
+            >
               <span className={styles.leadSummary}>
                 <span className={styles.leadTitle}>
                   {getLeadTitle(fields.service)}

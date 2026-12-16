@@ -20,15 +20,29 @@ type LeadRow = Prisma.LeadGetPayload<{ select: typeof LEAD_SELECT }>;
 const toLead = (row: LeadRow) =>
   panelLeadSchema.parse({ ...row, createdAt: row.createdAt.toISOString() });
 
-export const visibleLeads = (role: PanelRole) => ({ isDemo: role === 'demo' });
+type Visibility = Pick<Prisma.LeadWhereUniqueInput, 'isDemo' | 'conversation'>;
+export const visibleLeads = (role: PanelRole): Visibility =>
+  role === 'demo'
+    ? { isDemo: true, conversation: { client: { trial: null } } }
+    : { isDemo: false };
+
+export const visibleTrials = (id?: string): Visibility => ({
+  isDemo: true,
+  conversation: {
+    client: { trial: { is: { id, expiresAt: { gt: new Date() } } } },
+  },
+});
 
 export const getLeads = async (
   db: Prisma.TransactionClient,
-  role: PanelRole,
+  scope: PanelRole | Visibility,
   status?: LeadStatus,
 ) => {
   const rows = await db.lead.findMany({
-    where: { ...visibleLeads(role), ...(status && { status }) },
+    where: {
+      ...(typeof scope === 'string' ? visibleLeads(scope) : scope),
+      ...(status && { status }),
+    },
     select: {
       ...LEAD_SELECT,
       conversation: {
@@ -55,11 +69,11 @@ export const getLeads = async (
 
 export const getLead = async (
   db: Prisma.TransactionClient,
-  role: PanelRole,
+  scope: PanelRole | Visibility,
   id: string,
 ) => {
   const row = await db.lead.findFirst({
-    where: { id, ...visibleLeads(role) },
+    where: { id, ...(typeof scope === 'string' ? visibleLeads(scope) : scope) },
     select: {
       ...LEAD_SELECT,
       conversation: {

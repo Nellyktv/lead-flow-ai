@@ -10,10 +10,14 @@ import { LeadMessages } from './components/LeadMessages';
 import { useLead } from './hooks/useLead';
 import styles from './LeadsPage.module.css';
 
-export const LeadDetailsPage = () => {
+interface Props {
+  trial?: boolean;
+}
+
+export const LeadDetailsPage = ({ trial = false }: Props) => {
   const { id } = useParams();
   const { role } = useOutletContext<PanelContext>();
-  const detail = useLead(role, id);
+  const detail = useLead(role, id, trial);
 
   const handleRetry = () => void detail.refetch();
   const status = getApiStatus(detail.error);
@@ -32,19 +36,26 @@ export const LeadDetailsPage = () => {
         />
       )}
       {detail.isSuccess && (
-        <div className={styles.detailGrid}>
-          <LeadCard
-            lead={detail.data.lead}
-            askedClient={detail.data.messages.some(
-              ({ from, text }) => from === 'studio' && text.includes('?'),
-            )}
-          >
-            {role === 'owner' && (
-              <LeadActions key={detail.data.lead.id} lead={detail.data.lead} />
-            )}
-          </LeadCard>
-          <LeadMessages messages={detail.data.messages} />
-        </div>
+        <>
+          {trial && <p className="demo-banner">{t('trial.detailLabel')}</p>}
+          <div className={styles.detailGrid}>
+            <LeadCard
+              lead={detail.data.lead}
+              askedClient={detail.data.messages.some(
+                ({ from, text }) => from === 'studio' && text.includes('?'),
+              )}
+            >
+              {(role === 'owner' || trial) && (
+                <LeadActions
+                  key={detail.data.lead.id}
+                  lead={detail.data.lead}
+                  trial={trial}
+                />
+              )}
+            </LeadCard>
+            <LeadMessages messages={detail.data.messages} />
+          </div>
+        </>
       )}
     </>
   );

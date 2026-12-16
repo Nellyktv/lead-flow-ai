@@ -9,13 +9,14 @@ import {
   type PanelSession,
 } from '../../../api/panel-query-client';
 
-export const useChangeStatus = (id: string) => {
+export const useChangeStatus = (id: string, trial = false) => {
   const queryClient = useQueryClient();
   const getCurrentSession = () =>
     queryClient.getQueryData<PanelSession>(SESSION_KEY);
 
   return useMutation({
-    mutationFn: (status: LeadDecision) => updateLeadStatus(id, status),
+    mutationFn: (status: LeadDecision) =>
+      trial ? updateLeadStatus(id, status, true) : updateLeadStatus(id, status),
     onMutate: getCurrentSession,
     onSettled: async (_result, error, _status, session) => {
       if (!session || getCurrentSession() !== session) return;

@@ -36,7 +36,7 @@ describe('вход в панель', () => {
     vi.mocked(getSession).mockRejectedValue(apiError(401));
     renderApp('/login');
 
-    expect(await screen.findByText(/telegram/i)).toHaveTextContent(
+    expect(await screen.findByText(/AI-агент в Telegram/iu)).toHaveTextContent(
       /AI-агент.*услугу.*площадь.*срок.*стоимость.*прайс.*владелице.*заполненн/iu,
     );
   });
@@ -71,10 +71,10 @@ describe('вход в панель', () => {
     const { user } = renderApp('/login');
 
     await user.click(
-      await screen.findByRole('button', { name: /войти как демо|демо-вход/i }),
+      await screen.findByRole('button', { name: 'Открыть демо-панель' }),
     );
     expect(
-      await screen.findByText('Демо: выдуманные заявки, кнопки статуса скрыты'),
+      await screen.findByText('Демо-панель с учебными заявками'),
     ).toBeVisible();
     const leadTitle = await screen.findByText(LEAD.fields.service);
     await user.click(leadTitle);
@@ -119,7 +119,7 @@ describe('вход в панель', () => {
     ).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole('button', { name: /войти как демо|демо-вход/i }),
+      screen.getByRole('button', { name: 'Открыть демо-панель' }),
     );
     expect(await screen.findByText(LEAD.fields.service)).toBeVisible();
     expect(

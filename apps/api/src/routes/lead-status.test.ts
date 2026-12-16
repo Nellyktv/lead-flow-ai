@@ -90,7 +90,7 @@ describe('изменение статуса заявки через API бота
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({ lead: { id: LEAD.id, status } });
       expect(db.lead.updateMany).toHaveBeenCalledExactlyOnceWith({
-        where: { id: LEAD.id, status: 'new' },
+        where: { id: LEAD.id, status: 'new', isDemo: false },
         data: { status },
       });
     },

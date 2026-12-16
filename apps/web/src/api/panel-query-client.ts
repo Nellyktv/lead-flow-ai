@@ -5,6 +5,7 @@ import { getApiStatus } from './client.api';
 export const SESSION_KEY = ['session'] as const;
 export const PANEL_DATA_KEY = ['panel-data'] as const;
 export const LEADS_KEY = [...PANEL_DATA_KEY, 'leads'] as const;
+export const TRIALS_KEY = [...PANEL_DATA_KEY, 'trials'] as const;
 export const STATS_KEY = [...PANEL_DATA_KEY, 'stats'] as const;
 export type PanelSession = Awaited<ReturnType<typeof getSession>> | null;
 
