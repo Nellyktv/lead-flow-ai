@@ -1,6 +1,8 @@
+import { X509Certificate } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { getDatabaseSchema } from './db-schema.js';
+import { getDatabaseSchema, getDatabaseUrl } from './db-schema.js';
 
 const LOCAL_URL = 'postgresql://test:test@localhost:5432/lead_flow_test';
 const CLOUD_URL =
@@ -13,6 +15,26 @@ const CLOUD_QUERY = `schema=lead_flow&${VERIFY_TLS}`;
 const SOCKET = '%2Ftmp%2Flead-flow-test';
 
 describe('схема подключения к PostgreSQL', () => {
+  it.each([CLOUD_URL, POOLER_URL])(
+    'проверяет Supabase по корневому сертификату для %s',
+    (base) => {
+      const url = getDatabaseUrl(`${base}?${CLOUD_QUERY}`);
+      const path = url.searchParams.get('sslrootcert');
+      expect(url.searchParams.get('sslmode')).toBe('verify-full');
+      expect(path).toBeTruthy();
+      const ca = new X509Certificate(readFileSync(path!));
+      expect(ca.ca).toBe(true);
+      expect(ca.subject).toContain('CN=Supabase Root 2021 CA');
+    },
+  );
+
+  it('не добавляет сертификат локально и запрещает подмену через URL', () => {
+    expect(getDatabaseUrl(LOCAL_URL).href).toBe(LOCAL_URL);
+    expect(() =>
+      getDatabaseUrl(`${POOLER_URL}?${CLOUD_QUERY}&sslrootcert=/tmp/other`),
+    ).toThrow();
+  });
+
   it.each(['localhost', '127.0.0.1', 'postgres'])(
     'использует public на %s с явной схемой и без неё',
     (host) => {

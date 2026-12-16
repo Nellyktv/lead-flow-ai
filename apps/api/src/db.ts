@@ -1,12 +1,13 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { getDatabaseSchema } from './db-schema.js';
+import { getDatabaseUrl } from './db-schema.js';
 
 const inviteTables = new WeakMap<PrismaClient, Prisma.Sql>();
 
 export const createDb = (connectionString: string) => {
-  const schema = getDatabaseSchema(connectionString);
-  const adapter = new PrismaPg({ connectionString }, { schema });
+  const url = getDatabaseUrl(connectionString);
+  const schema = url.searchParams.get('schema') ?? 'public';
+  const adapter = new PrismaPg({ connectionString: url.href }, { schema });
   const client = new PrismaClient({ adapter });
   // Сырые запросы не учитывают схему адаптера Prisma.
   inviteTables.set(

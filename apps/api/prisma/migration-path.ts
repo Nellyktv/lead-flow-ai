@@ -8,7 +8,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getDatabaseSchema } from '../src/db-schema.js';
+import { getDatabaseSchema, getDatabaseUrl } from '../src/db-schema.js';
 
 const INITIAL_SCHEMA = 'CREATE SCHEMA IF NOT EXISTS "public";';
 
@@ -35,11 +35,15 @@ export const getMigrationPath = (url: string | undefined) => {
 // Драйвер pg и движок миграций используют разные имена для строгого TLS.
 export const getMigrationUrl = (connectionString: string | undefined) => {
   if (connectionString === undefined) return undefined;
-  getDatabaseSchema(connectionString);
-  const url = new URL(connectionString);
+  const url = getDatabaseUrl(connectionString);
   if (url.searchParams.get('sslmode') !== 'verify-full')
     return connectionString;
   url.searchParams.set('sslmode', 'require');
   url.searchParams.set('sslaccept', 'strict');
+  const ca = url.searchParams.get('sslrootcert');
+  if (ca) {
+    url.searchParams.delete('sslrootcert');
+    url.searchParams.set('sslcert', ca);
+  }
   return url.href;
 };

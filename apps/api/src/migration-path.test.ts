@@ -34,6 +34,7 @@ it('переводит проверку TLS для движка Prisma CLI бе�
   const cli = new URL(getMigrationUrl(url)!);
   expect(cli.searchParams.get('sslmode')).toBe('require');
   expect(cli.searchParams.get('sslaccept')).toBe('strict');
+  expect(cli.searchParams.get('sslcert')).toMatch(/prod-ca-2021\.crt$/u);
   expect(cli.searchParams.get('schema')).toBe('lead_flow');
   expect(getMigrationUrl(undefined)).toBeUndefined();
   expect(getMigrationUrl('postgresql://test@localhost/test')).toBe(

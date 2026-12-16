@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 const APP_ROLE = 'lead_flow_app';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'postgres']);
 const PARAMETERS = new Set([
@@ -50,4 +52,18 @@ export const getDatabaseSchema = (connectionString: string) => {
   )
     throw invalidConnection();
   return schema;
+};
+
+// Доверяем этому центру сертификации только для базы Supabase.
+export const getDatabaseUrl = (connectionString: string) => {
+  getDatabaseSchema(connectionString);
+  const url = new URL(connectionString);
+  if (
+    url.hostname.endsWith('.pooler.supabase.com') ||
+    (url.hostname.startsWith('db.') && url.hostname.endsWith('.supabase.co'))
+  ) {
+    const ca = new URL('../../../supabase/prod-ca-2021.crt', import.meta.url);
+    url.searchParams.set('sslrootcert', fileURLToPath(ca));
+  }
+  return url;
 };
