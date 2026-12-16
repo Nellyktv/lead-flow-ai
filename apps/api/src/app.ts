@@ -6,12 +6,14 @@ import { createLlmClient, type LlmClient } from './integrations/llm/index.js';
 import { startOutbox } from './integrations/n8n/outbox.js';
 import { botRouter, type BotOptions } from './routes/botRouter.js';
 import { n8nRouter, type N8nOptions } from './routes/n8nRouter.js';
+import { renderRouter, type RenderOptions } from './routes/renderRouter.js';
 import { panelRouter } from './routes/panelRouter.js';
 import type { PanelCredentials } from './schemas/panel-credentials.schema.js';
 import { REMINDER_AFTER_WORKING_HOURS } from './service/reminder-service.js';
 import { createTrustProxy } from './utils/trust-proxy.js';
 
 interface AppOptions extends Omit<FastifyServerOptions, 'trustProxy'> {
+  render?: RenderOptions;
   bot?: BotOptions;
   llm?: LlmClient;
   n8n?: N8nOptions;
@@ -63,6 +65,7 @@ const getN8nOptions = (
 };
 
 export const createApp = ({
+  render,
   bot,
   llm,
   n8n,
@@ -83,12 +86,14 @@ export const createApp = ({
     trustProxy: createTrustProxy(trustProxy, trustProxyIp),
     logController: new LogController({ disableRequestLogging: true }),
   });
+  if (render) app.register(renderRouter, render);
   if (botOptions) {
     app.register(botRouter, { ...botOptions, prefix: '/bot' });
   }
   if (panel) {
     app.register(panelRouter, {
       ...panel,
+      prefix: render ? '/api' : '',
       db: panel.db ?? getBusinessContext().db,
       timezone: getConfig().workingHours.timezone,
     });
