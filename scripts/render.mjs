@@ -2,9 +2,10 @@ import { createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { getDb } from '../apps/api/src/db.ts';
 import { loadStudioConfig } from '../apps/api/src/business-config.ts';
-import { buildDemoLeads } from '../apps/api/prisma/demo-data.ts';
-import { seedDemoLeads } from '../apps/api/prisma/seed-demo-leads.ts';
+import { refreshDemoLeads } from '../apps/api/prisma/refresh-demo.ts';
 import { start } from '../apps/api/src/server.ts';
+
+const DEMO_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 const required = (name) => {
   const value = process.env[name]?.trim();
@@ -39,13 +40,14 @@ const run = async () => {
   });
   const db = getDb();
   try {
-    const demo = await db.lead.findFirst({
-      where: { isDemo: true },
-      select: { id: true },
-    });
-    if (!demo && process.env.SEED_DEMO === '1') {
-      await seedDemoLeads(db, buildDemoLeads(loadStudioConfig()));
-    }
+    const refreshDemo = () =>
+      refreshDemoLeads(db, loadStudioConfig(), {
+        allowCreate: process.env.SEED_DEMO === '1',
+      });
+    await refreshDemo();
+    setInterval(() => {
+      refreshDemo().catch(() => console.error('Demo refresh failed'));
+    }, DEMO_CHECK_INTERVAL_MS).unref();
     console.info('Lead Flow database ready');
     await start({
       dist: fileURLToPath(new URL('../apps/web/dist/', import.meta.url)),

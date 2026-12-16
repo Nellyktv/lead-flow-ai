@@ -9,15 +9,19 @@ import { createAuthService } from '../service/auth-service.js';
 
 interface AuthOptions {
   ownerPassword: string;
+  cloudflare: boolean;
 }
 
 const loginRequestSchema = z.object({ body: panelLoginSchema });
 
 export const authRouter: FastifyPluginAsync<AuthOptions> = async (
   app,
-  { ownerPassword },
+  { ownerPassword, cloudflare },
 ) => {
-  const controller = createAuthController(createAuthService(ownerPassword));
+  const controller = createAuthController(
+    createAuthService(ownerPassword),
+    cloudflare,
+  );
   const mutation = { onRequest: requireSameOrigin };
 
   app.post(

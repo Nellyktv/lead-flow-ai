@@ -9,7 +9,7 @@ import {
 import { runAgent } from '../agent/run-agent.js';
 import { getLeadReply, getOwnerCardText } from '../i18n/replies.js';
 import ru from '../i18n/ru.json' with { type: 'json' };
-import type { LlmClient } from '../integrations/llm/index.js';
+import type { LlmClient, LlmRequest } from '../integrations/llm/index.js';
 import { createLead } from './lead-service.js';
 import {
   getMessageReply,
@@ -19,6 +19,7 @@ import {
   type BotTurn,
 } from './message-service.js';
 import { isUniqueConstraint } from './unique-constraint.js';
+import { consumeModelRequest } from './usage-service.js';
 
 interface ConversationOptions {
   db: PrismaClient;
@@ -130,12 +131,25 @@ export const createConversationService = ({
         orderBy: { id: 'asc' },
         select: { from: true, text: true },
       });
+      let limitReached = false;
+      const chat = async (request: LlmRequest) => {
+        if (!(await consumeModelRequest(db, localDate))) {
+          limitReached = true;
+          throw new Error('Daily model limit reached');
+        }
+        return llm.chat(request);
+      };
       const action = await runAgent({
         history,
-        llm,
+        llm: { chat },
         config,
         clarificationsAsked: conversation.clarificationsAsked,
       });
+      if (limitReached)
+        return await saveMessageReply(db, accepted, {
+          reply: ru.dailyLimitReply,
+          leadId: null,
+        });
       return await saveActionOrSupplement(db, accepted, action, config);
     } catch (error) {
       if (!isUniqueConstraint(error, 'Message', 'replyToId')) throw error;

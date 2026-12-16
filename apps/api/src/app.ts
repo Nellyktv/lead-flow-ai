@@ -94,6 +94,7 @@ export const createApp = ({
     app.register(panelRouter, {
       ...panel,
       prefix: render ? '/api' : '',
+      cloudflare: Boolean(render),
       db: panel.db ?? getBusinessContext().db,
       timezone: getConfig().workingHours.timezone,
     });

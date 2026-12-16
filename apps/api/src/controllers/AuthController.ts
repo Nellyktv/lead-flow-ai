@@ -6,15 +6,17 @@ import {
   setSession,
 } from '../middleware/session.js';
 import type { createAuthService } from '../service/auth-service.js';
+import { getClientIp } from '../utils/client-ip.js';
 
 const openSession = (role: PanelRole, reply: FastifyReply) =>
   setSession(reply, role).send({ role });
 
 export const createAuthController = (
   auth: ReturnType<typeof createAuthService>,
+  cloudflare: boolean,
 ) => ({
   login: (password: string, reply: FastifyReply, request: FastifyRequest) => {
-    const result = auth.login(request.ip, password);
+    const result = auth.login(getClientIp(request, cloudflare), password);
     if (result.outcome === 'rate_limited') {
       return reply
         .header('Retry-After', result.retryAfterSeconds)

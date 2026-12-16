@@ -65,7 +65,7 @@ describe('runAgent', () => {
     ]);
   });
 
-  it('разделяет расчёт по запросу и приём заявки, скрывает правило выбора', async () => {
+  it('содержит правило выбора estimate и не раскрывает его клиенту', async () => {
     const fragment = 'только по прямому запросу';
     chat.mockResolvedValue(tool('answer_faq', { reply: fragment }));
     await expect(run('Как получить смету?')).resolves.toEqual(safeAction);

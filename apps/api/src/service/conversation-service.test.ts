@@ -15,10 +15,12 @@ import {
   TEST_SERVICE_TOKEN,
   testTool,
 } from '../test/bot-fixtures.js';
+import { DAILY_MODEL_LIMIT } from './usage-service.js';
 import {
   CONVERSATION,
   LEAD,
   MESSAGE,
+  MODEL_CLIENT,
   SUPPLEMENT,
   TELEGRAM_ID,
   useConversationFixture,
@@ -71,6 +73,46 @@ describe('сервис разговоров', () => {
     });
     expect(fixture.storedMessages).toEqual([]);
     expect(chat).not.toHaveBeenCalled();
+  });
+
+  it('сверх общего лимита сохраняет сообщение и не вызывает модель', async () => {
+    vi.mocked(fixture.db.dailyUsage.updateMany)
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+
+    await expect(fixture.handleMessage(MESSAGE)).resolves.toEqual({
+      reply: ru.dailyLimitReply,
+      leadId: null,
+      ownerCard: null,
+    });
+    expect(fixture.db.dailyUsage.updateMany).toHaveBeenLastCalledWith({
+      where: {
+        clientId: MODEL_CLIENT.id,
+        day: expect.any(Date),
+        count: { lt: DAILY_MODEL_LIMIT },
+      },
+      data: { count: { increment: 1 } },
+    });
+    expect(fixture.storedMessages).toMatchObject([
+      { from: 'client', text: TEST_LEAD_TEXT },
+      { from: 'studio', text: ru.dailyLimitReply },
+    ]);
+    expect(chat).not.toHaveBeenCalled();
+  });
+
+  it('учитывает каждый запрос к модели и останавливает второй сверх лимита', async () => {
+    chat.mockResolvedValueOnce(
+      testTool('estimate', { serviceKey: 'bathroom', areaM2: 5 }),
+    );
+    vi.mocked(fixture.db.dailyUsage.updateMany)
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+
+    await expect(fixture.handleMessage(MESSAGE)).resolves.toMatchObject({
+      reply: ru.dailyLimitReply,
+    });
+    expect(chat).toHaveBeenCalledTimes(1);
   });
 
   it('завершает транзакцию сообщения перед вызовом модели и сохраняет заявку до подтверждения', async () => {
@@ -289,7 +331,9 @@ describe('сервис разговоров', () => {
     expect(
       fixture.storedMessages.filter(({ from }) => from === 'client'),
     ).toMatchObject([{ from: 'client', text: TEST_LEAD_TEXT }]);
-    expect(fixture.db.dailyUsage.updateMany).toHaveBeenCalledTimes(1);
+    // Сообщение учтено один раз, запросы к модели — дважды.
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(fixture.db.dailyUsage.updateMany).toHaveBeenCalledTimes(3);
   });
 
   it('не создаёт заявку и не вызывает модель для подмены инструкций', async () => {

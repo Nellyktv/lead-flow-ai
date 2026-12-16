@@ -17,6 +17,11 @@ const CLIENT = {
   telegramId: TELEGRAM_ID,
   inviteId: 'test-invite',
 };
+export const MODEL_CLIENT = {
+  id: 'test-model-usage',
+  telegramId: 'lead-flow:model-usage',
+  inviteId: null,
+};
 export const CONVERSATION = {
   id: 'test-conversation',
   clientId: CLIENT.id,
@@ -70,6 +75,7 @@ export const useConversationFixture = (
       return result;
     });
     vi.spyOn(db.client, 'findUnique').mockResolvedValue(CLIENT);
+    vi.spyOn(db.client, 'upsert').mockResolvedValue(MODEL_CLIENT);
     vi.spyOn(db.dailyUsage, 'createMany').mockResolvedValue({ count: 1 });
     vi.spyOn(db.dailyUsage, 'updateMany').mockResolvedValue({ count: 1 });
     vi.spyOn(db.conversation, 'upsert').mockResolvedValue(CONVERSATION);

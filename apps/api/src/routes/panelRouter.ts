@@ -17,11 +17,12 @@ import { statsRouter } from './statsRouter.js';
 interface PanelOptions extends PanelCredentials {
   db: PrismaClient;
   timezone: string;
+  cloudflare?: boolean;
 }
 
 export const panelRouter: FastifyPluginAsync<PanelOptions> = async (
   app,
-  { db, ownerPassword, sessionSecret, timezone },
+  { db, ownerPassword, sessionSecret, timezone, cloudflare = false },
 ) => {
   if (
     !panelCredentialsSchema.safeParse({ ownerPassword, sessionSecret }).success
@@ -37,7 +38,7 @@ export const panelRouter: FastifyPluginAsync<PanelOptions> = async (
   });
   setServiceErrorHandler(app, 'Panel request failed');
 
-  app.register(authRouter, { ownerPassword, prefix: '/auth' });
+  app.register(authRouter, { ownerPassword, cloudflare, prefix: '/auth' });
   app.register(leadsRouter, { db, prefix: '/leads' });
   app.register(statsRouter, { db, timezone, prefix: '/stats' });
 };

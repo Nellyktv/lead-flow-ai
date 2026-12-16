@@ -70,6 +70,7 @@ export const useBotPostgres = () => {
       OR: [
         { invite: { code } },
         { telegramId: { in: [...publicClients] }, inviteId: null },
+        { telegramId: 'lead-flow:model-usage' },
       ],
     };
     const conversation = { client };
