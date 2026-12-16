@@ -1,8 +1,28 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { getDatabaseSchema } from './db-schema.js';
 
-export const createDb = (connectionString: string) =>
-  new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+const inviteTables = new WeakMap<PrismaClient, Prisma.Sql>();
+
+export const createDb = (connectionString: string) => {
+  const schema = getDatabaseSchema(connectionString);
+  const adapter = new PrismaPg({ connectionString }, { schema });
+  const client = new PrismaClient({ adapter });
+  // Сырые запросы не учитывают схему адаптера Prisma.
+  inviteTables.set(
+    client,
+    schema === 'lead_flow'
+      ? Prisma.sql`"lead_flow"."Invite"`
+      : Prisma.sql`"public"."Invite"`,
+  );
+  return client;
+};
+
+export const getInviteTable = (client: PrismaClient) => {
+  const table = inviteTables.get(client);
+  if (!table) throw new Error('Unknown Lead Flow database client');
+  return table;
+};
 
 let db: PrismaClient | undefined;
 

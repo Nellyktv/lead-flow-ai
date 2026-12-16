@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Invite, PrismaClient } from '@prisma/client';
 import type { BotInvite, BotStart, BotStartResult } from 'shared';
+import { getInviteTable } from '../db.js';
 
 const INVITE_RANDOM_BYTES = 24;
 const MS_PER_DAY = 86_400_000;
@@ -41,7 +42,7 @@ export const redeemInvite = (
 
     const [invite] = await tx.$queryRaw<InviteUsage[]>`
       SELECT "id", "uses", "maxUses", "expiresAt"
-      FROM "Invite" WHERE "code" = ${code} FOR UPDATE
+      FROM ${getInviteTable(db)} WHERE "code" = ${code} FOR UPDATE
     `;
     if (!invite) return { ok: false, reason: 'invalid' };
 
