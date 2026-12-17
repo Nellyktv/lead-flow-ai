@@ -1,6 +1,7 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { LeadDecision, LeadField, LeadFields } from 'shared';
 import { getDb } from '../db.js';
+import { requeueLead } from '../integrations/n8n/outbox.js';
 
 export const createLead = (
   conversationId: string,
@@ -18,25 +19,29 @@ export const createLead = (
     },
   });
 
-export const changeStatus = async (
-  db: Prisma.TransactionClient,
+export const changeStatus = (
+  db: PrismaClient,
   id: string,
   status: LeadDecision,
   visibility: Pick<Prisma.LeadWhereUniqueInput, 'isDemo' | 'conversation'> = {},
-) => {
-  const where = { id, ...visibility };
-  const { count } = await db.lead.updateMany({
-    where: { ...where, status: 'new' },
-    data: { status },
-  });
-  if (count) return { lead: { id, status } };
+) =>
+  db.$transaction(async (tx) => {
+    const where = { id, ...visibility };
+    const { count } = await tx.lead.updateMany({
+      where: { ...where, status: 'new' },
+      data: { status },
+    });
+    if (count) {
+      if (!visibility.isDemo) await requeueLead(tx, id);
+      return { lead: { id, status } };
+    }
 
-  const lead = await db.lead.findUnique({
-    where,
-    select: { status: true },
+    const lead = await tx.lead.findUnique({
+      where,
+      select: { status: true },
+    });
+    // A row already in 'new' would match the update. Finding it here requires
+    // an insert or a reset to 'new' between the two queries.
+    if (!lead || lead.status === 'new') return null;
+    return { status: lead.status };
   });
-  // A row already in 'new' would match the update. Finding it here requires
-  // an insert or a reset to 'new' between the two queries.
-  if (!lead || lead.status === 'new') return null;
-  return { status: lead.status };
-};

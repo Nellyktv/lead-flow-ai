@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { NEW_LEAD_START_PAYLOAD } from 'shared';
 import {
   createLeadsController,
   notFound,
@@ -83,10 +84,15 @@ export const trialsRouter: FastifyPluginAsync<TrialOptions> = async (
         if (!name) return reply.code(503).send({ error: 'unavailable' });
         return { ...EMPTY, url: `https://t.me/${name}?start=${code}` };
       }
+      const { items } = await getLeads(db, scope);
+      const connected = Boolean(trial.activeFor);
+      const name = connected && items.length > 0 ? await username() : null;
       return {
-        ...(await getLeads(db, scope)),
-        connected: Boolean(trial.activeFor),
-        url: null,
+        items,
+        connected,
+        url: name
+          ? `https://t.me/${name}?start=${NEW_LEAD_START_PAYLOAD}`
+          : null,
       };
     }
     return { ...EMPTY, ...(await getLeads(db, scope)) };

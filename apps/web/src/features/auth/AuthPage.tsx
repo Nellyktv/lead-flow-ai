@@ -17,9 +17,16 @@ const getLoginError = (error: unknown) => {
     : 'auth.signInError';
 };
 
-export const AuthPage = () => {
+interface Props {
+  demoLinkError?: boolean;
+}
+
+export const AuthPage = ({ demoLinkError = false }: Props) => {
   const { signIn, startTrial } = useAuth();
   const busy = signIn.isPending || startTrial.isPending;
+  const showDemoError =
+    (signIn.isError && signIn.variables === undefined) ||
+    (demoLinkError && signIn.isIdle && startTrial.isIdle);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -76,7 +83,7 @@ export const AuthPage = () => {
               {t(getTrialStartError(startTrial.error))}
             </p>
           )}
-          {signIn.isError && signIn.variables === undefined && (
+          {showDemoError && (
             <p className="request-error" role="alert">
               {t('trial.viewError')}
             </p>

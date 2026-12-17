@@ -9,6 +9,7 @@ import {
 } from './lead.schema.js';
 import { DAYS_PER_WEEK } from './working-hours.js';
 
+export { NEW_LEAD_START_PAYLOAD } from './bot.schema.js';
 export { LEAD_FIELDS, LEAD_STATUSES } from './lead.schema.js';
 export type { LeadDecision, LeadStatus } from './lead.schema.js';
 
@@ -44,7 +45,9 @@ export const panelListSchema = z.object({
 export const panelTrialsSchema = panelListSchema.extend({
   url: z
     .string()
-    .regex(/^https:\/\/t\.me\/[a-zA-Z0-9_]{5,32}\?start=trial_[\w-]{32}$/u)
+    .regex(
+      /^https:\/\/t\.me\/[a-zA-Z0-9_]{5,32}\?start=(?:trial_[\w-]{32}|new)$/u,
+    )
     .nullable(),
   connected: z.boolean(),
 });

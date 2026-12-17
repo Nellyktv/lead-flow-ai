@@ -24,6 +24,7 @@ const NEW_LEAD_KEYBOARD = {
 };
 const PROMPT =
   'Опишите, что нужно отремонтировать. Например: «кухня 12 м², нужно к сентябрю».';
+const TRIAL_CODE = 'trial_synthetic-test-code';
 const CLIENT_CHAT = {
   type: 'private',
   id: CLIENT_ID,
@@ -90,6 +91,59 @@ describe('новая заявка в Telegram', () => {
   });
 
   it.each([
+    ['персональном демо', TRIAL_CODE, PROMPT],
+    ['обычном чате', undefined, PROMPT],
+    ['чате незарегистрированного клиента', null, botReplies.startRequired],
+  ] as const)(
+    'обрабатывает /start new через маршрут новой заявки в %s',
+    async (_kind, startCode, reply) => {
+      const { bot, fetch, send } = setupBotTest();
+      const registered = startCode !== null;
+      if (registered) {
+        fetch.mockResolvedValueOnce(
+          Response.json(startCode ? { ok: true, trial: true } : { ok: true }),
+        );
+        await bot.handleUpdate(
+          makeCommand(startCode ? `/start ${startCode}` : '/start'),
+        );
+        await expectRequest(fetch, 0, '/bot/start', {
+          telegramId: String(CLIENT_ID),
+          ...(startCode && { code: startCode, updateId: UPDATE_ID }),
+        });
+      }
+
+      const updateId = UPDATE_ID + 1;
+      fetch.mockResolvedValueOnce(Response.json({ reply }));
+      await bot.handleUpdate({
+        ...makeCommand('/start new'),
+        update_id: updateId,
+      });
+
+      expect(fetch).toHaveBeenCalledTimes(registered ? 2 : 1);
+      await expectRequest(fetch, registered ? 1 : 0, NEW_LEAD_PATH, {
+        telegramId: String(CLIENT_ID),
+        updateId,
+      });
+      expectReply(send, reply);
+    },
+  );
+
+  it('передаёт в обычный маршрут приглашение, которое начинается с new', async () => {
+    const { bot, fetch, send } = setupBotTest();
+    const code = 'new-synthetic-invite';
+    fetch.mockResolvedValueOnce(Response.json({ ok: true }));
+
+    await bot.handleUpdate(makeCommand(`/start ${code}`));
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expectRequest(fetch, 0, '/bot/start', {
+      telegramId: String(CLIENT_ID),
+      code,
+    });
+    expectReply(send, /демо-бот/iu);
+  });
+
+  it.each([
     ['группе', GROUP_CHAT],
     ['чужом личном чате', { ...CLIENT_CHAT, id: OWNER_ID }],
   ] as const)(
@@ -105,10 +159,10 @@ describe('новая заявка в Telegram', () => {
     },
   );
 
-  it('игнорирует /new в группе', async () => {
+  it.each(['/new', '/start new'])('игнорирует %s в группе', async (command) => {
     const { bot, fetch, send } = setupBotTest();
 
-    await bot.handleUpdate(makeCommand('/new', CLIENT_ID, GROUP_CHAT));
+    await bot.handleUpdate(makeCommand(command, CLIENT_ID, GROUP_CHAT));
 
     expect(fetch).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();

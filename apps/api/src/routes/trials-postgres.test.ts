@@ -3,6 +3,7 @@ import {
   DAILY_MESSAGE_LIMIT,
   panelDetailSchema,
   panelListSchema,
+  panelTrialsSchema,
 } from 'shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
@@ -22,6 +23,7 @@ import {
 import { TEST_PANEL_PASSWORD } from '../test/panel-fixtures.js';
 
 const BOT_USERNAME = 'TestTrialBot';
+const NEW_LEAD_URL = `https://t.me/${BOT_USERNAME}?start=new`;
 const EMPTY_TRIALS = { url: null, connected: false, items: [] };
 const INVALID_CODE = { ok: false, reason: 'invalid' };
 const ACTIVATED = { ok: true, trial: true };
@@ -220,6 +222,14 @@ describePostgres('персональное демо в PostgreSQL', () => {
     await activate(mine.code);
     await activate(other.code, otherId);
     const myLead = await submitTrialLead();
+    const active = panelTrialsSchema.parse(
+      (await getTrials(mine.headers)).json(),
+    );
+    expect(active).toMatchObject({
+      connected: true,
+      url: NEW_LEAD_URL,
+      items: [{ id: myLead }],
+    });
     expect((await bot.startNewLead()).statusCode).toBe(200);
     const mySecondLead = await submitTrialLead();
     expect(mySecondLead).not.toBe(myLead);
@@ -227,7 +237,7 @@ describePostgres('персональное демо в PostgreSQL', () => {
     const otherLead = await submitTrialLead(otherId);
 
     expect((await getTrials(mine.headers)).json()).toMatchObject({
-      url: null,
+      url: NEW_LEAD_URL,
       connected: true,
       items: expect.arrayContaining(
         myIds.map((id) =>
@@ -256,6 +266,8 @@ describePostgres('персональное демо в PostgreSQL', () => {
     expect((await getDetail(otherLead, mine.headers)).statusCode).toBe(404);
     expect((await getTrials(regular)).json()).toEqual(EMPTY_TRIALS);
     expect((await getTrials(owner)).json()).toMatchObject({
+      connected: false,
+      url: null,
       items: expect.arrayContaining([
         expect.objectContaining({ id: myLead, isDemo: true }),
         expect.objectContaining({ id: mySecondLead, isDemo: true }),
@@ -309,6 +321,11 @@ describePostgres('персональное демо в PostgreSQL', () => {
     expect(
       await bot.db.demoTrial.findUnique({ where: { id: trial.id } }),
     ).toMatchObject({ activeFor: null });
+    expect((await getTrials(trial.headers)).json()).toMatchObject({
+      connected: false,
+      url: null,
+      items: [{ id: trialLead }],
+    });
     expect((await bot.send(workAfter)).json()).toMatchObject({
       reply: FAQ_TEXT,
     });
@@ -512,6 +529,9 @@ describePostgres('персональное демо в PostgreSQL', () => {
       const trialLead = await submitTrialLead();
       expect(await bot.getLeads()).toEqual([]);
       expect((await bot.start(valid)).json()).toEqual({ ok: true });
+      expect(
+        await bot.db.invite.findUniqueOrThrow({ where: { code: valid } }),
+      ).toMatchObject({ uses: 0 });
       expect(
         await bot.db.demoTrial.findUnique({ where: { id: trial.id } }),
       ).toMatchObject({ activeFor: null });

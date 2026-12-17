@@ -60,7 +60,7 @@ export const createBot = ({
   );
 
   const privateChat = bot.on('message').chatType('private');
-  privateChat.command('start', handleStart(service.start));
+  privateChat.command('start', handleStart(service.start, service.newLead));
   privateChat.command('new', handleNewLead(service.newLead));
   privateChat.command('invite', handleInvite(service.invite, ownerTelegramId));
   privateChat.on(

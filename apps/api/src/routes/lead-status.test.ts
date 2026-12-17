@@ -23,6 +23,8 @@ describe('изменение статуса заявки через API бота
 
   beforeEach(() => {
     db = createDb('postgresql://test:test@127.0.0.1:1/unused');
+    vi.spyOn(db, '$transaction').mockImplementation((run) => run(db));
+    vi.spyOn(db.outbox, 'updateMany').mockResolvedValue({ count: 1 });
     vi.spyOn(db.lead, 'updateMany').mockResolvedValue({ count: 0 });
     vi.spyOn(db.lead, 'findUnique').mockResolvedValue(null);
     app = createApp({
@@ -89,6 +91,15 @@ describe('изменение статуса заявки через API бота
 
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({ lead: { id: LEAD.id, status } });
+      expect(db.$transaction).toHaveBeenCalledOnce();
+      expect(db.outbox.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { leadId: LEAD.id },
+        data: {
+          deliveredAt: null,
+          attempts: 0,
+          nextAttemptAt: expect.any(Date),
+        },
+      });
       expect(db.lead.updateMany).toHaveBeenCalledExactlyOnceWith({
         where: { id: LEAD.id, status: 'new', isDemo: false },
         data: { status },
@@ -104,6 +115,7 @@ describe('изменение статуса заявки через API бота
       const response = await change();
 
       expect(response.statusCode).toBe(409);
+      expect(db.outbox.updateMany).not.toHaveBeenCalled();
       expect(response.json()).toMatchObject({ status });
     },
   );

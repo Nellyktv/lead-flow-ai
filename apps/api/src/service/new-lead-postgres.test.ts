@@ -125,7 +125,9 @@ describePostgres('новая заявка клиента', () => {
     const before = await getConversations();
     expect(before).toMatchObject([{ clarificationsAsked: 1 }]);
     const messages = await getMessages();
-    expect((await startNewLead()).json()).toEqual({ reply: NEW_LEAD_REPLY });
+    expect((await startNewLead()).json()).toEqual({
+      reply: 'Продолжаем текущую заявку. Опишите, что нужно отремонтировать.',
+    });
     expect(await getConversations()).toEqual(before);
     expect(await getMessages()).toEqual(messages);
     expect(chat).toHaveBeenCalledTimes(1);

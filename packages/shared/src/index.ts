@@ -19,6 +19,7 @@ export {
   botStartSchema,
   DAILY_MESSAGE_LIMIT,
   MAX_MESSAGE_LENGTH,
+  NEW_LEAD_START_PAYLOAD,
   telegramIdSchema,
   type BotInvite,
   type BotLeadStatus,

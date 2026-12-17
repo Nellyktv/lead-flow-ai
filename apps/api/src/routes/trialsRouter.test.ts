@@ -53,6 +53,30 @@ describe('защита персонального демо', () => {
       headers: { 'cf-connecting-ip': ip },
     });
 
+  it.each(['owner', 'demo'] as const)(
+    'не перезаписывает появившуюся в другой вкладке сессию %s при входе по ссылке',
+    async (role) => {
+      await setup(false);
+      const session =
+        role === 'owner'
+          ? await app.inject({
+              method: 'POST',
+              url: '/auth/login',
+              payload: { password: TEST_PANEL_PASSWORD },
+            })
+          : await request(VISITOR);
+      const [cookie] = session.cookies;
+      const response = await app.inject({
+        method: 'POST',
+        url: '/auth/demo',
+        cookies: { [cookie.name]: cookie.value },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ role });
+      expect(response.cookies).toEqual([]);
+    },
+  );
+
   it('после лимита одного адреса другой получает сессию и ссылку', async () => {
     await setup(true);
     for (let n = 0; n < IP_LIMIT; n++)

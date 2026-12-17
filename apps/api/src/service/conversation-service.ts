@@ -32,7 +32,7 @@ interface ConversationOptions {
 
 const UPDATE_ORDER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-const refusal = {
+const REFUSAL = {
   start_required: botReplies.startRequired,
   trial_expired: ru.trialExpired,
   daily_limit: ru.dailyLimitReply,
@@ -130,7 +130,7 @@ export const createConversationService = ({
       localDate,
     );
     if (!accepted)
-      return { reply: refusal[reason], leadId: null, ownerCard: null };
+      return { reply: REFUSAL[reason], leadId: null, ownerCard: null };
     const reply = getMessageReply(accepted);
     if (reply) return reply;
 
@@ -194,8 +194,8 @@ export const createConversationService = ({
       try {
         return await db.$transaction(async (tx) => {
           const client = await getChatClient(tx, telegramId);
-          if (client.reason) return { reply: refusal[client.reason] };
-          await tx.conversation.updateMany({
+          if (client.reason) return { reply: REFUSAL[client.reason] };
+          const { count } = await tx.conversation.updateMany({
             where: {
               activeFor: client.clientId,
               lead: { isNot: null },
@@ -215,6 +215,17 @@ export const createConversationService = ({
             },
             data: { activeFor: null, closedByUpdateId: updateId },
           });
+          if (!count) {
+            const started = await tx.conversation.findFirst({
+              where: {
+                activeFor: client.clientId,
+                lead: null,
+                messages: { some: { from: 'client' } },
+              },
+              select: { id: true },
+            });
+            if (started) return { reply: ru.continueLeadReply };
+          }
           return { reply: ru.newLeadReply };
         });
       } catch (error) {

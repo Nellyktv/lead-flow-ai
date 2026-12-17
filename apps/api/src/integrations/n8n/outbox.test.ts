@@ -17,7 +17,11 @@ const ENTRY = {
   attempts: 0,
   nextAttemptAt: CREATED_AT,
   deliveredAt: null,
-  lead: { fields: TEST_LEAD_FIELDS, createdAt: CREATED_AT },
+  lead: {
+    fields: TEST_LEAD_FIELDS,
+    createdAt: CREATED_AT,
+    status: LEAD.status,
+  },
 };
 
 const requestOptions = {
@@ -53,16 +57,15 @@ describe('доставка Outbox', () => {
       .mockResolvedValueOnce([
         { ...ENTRY, attempts: 1, nextAttemptAt: retryAt },
       ]);
-    const claim = vi
+    const update = vi
       .spyOn(db.outbox, 'updateMany')
       .mockResolvedValue({ count: 1 });
-    const deliver = vi.spyOn(db.outbox, 'update').mockResolvedValue(ENTRY);
     fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
     fetch.mockResolvedValueOnce(new Response(null, { status: 200 }));
 
     await processOutbox(db, requestOptions, firstTick);
-    expect(deliver).not.toHaveBeenCalled();
-    expect(claim).toHaveBeenCalledWith(
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ nextAttemptAt: retryAt }),
       }),
@@ -84,28 +87,32 @@ describe('доставка Outbox', () => {
       expect(headers.get('x-service-token')).toBe(TEST_N8N_TOKEN);
       expect(JSON.parse(String(init?.body))).toEqual({
         event: 'lead.created',
+        status: 'new',
         leadId: LEAD.id,
         fields: TEST_LEAD_FIELDS,
         createdAt: CREATED_AT.toISOString(),
       });
     }
-    expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver).toHaveBeenCalledWith(
+    expect(update).toHaveBeenCalledTimes(4);
+    expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        where: expect.objectContaining({
+          leadId: LEAD.id,
+          lead: expect.objectContaining({ status: 'new' }),
+        }),
         data: expect.objectContaining({ deliveredAt: expect.any(Date) }),
       }),
     );
   });
 
   it('при сетевой ошибке учитывает последнюю попытку и не проверяет доставку снова', async () => {
-    const claim = vi
+    const update = vi
       .spyOn(db.outbox, 'updateMany')
       .mockResolvedValue({ count: 1 });
     const read = vi
       .spyOn(db.outbox, 'findMany')
       .mockResolvedValueOnce([{ ...ENTRY, attempts: 9 }])
       .mockResolvedValueOnce([]);
-    const deliver = vi.spyOn(db.outbox, 'update').mockResolvedValue(ENTRY);
     fetch.mockRejectedValueOnce(new TypeError('Тестовый сетевой сбой'));
 
     await processOutbox(db, requestOptions, CREATED_AT);
@@ -116,13 +123,20 @@ describe('доставка Outbox', () => {
     );
 
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(claim).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenLastCalledWith({
+      where: {
+        leadId: LEAD.id,
+        lead: { isDemo: false, status: { not: 'new' } },
+        attempts: { gt: 0 },
+      },
+      data: { deliveredAt: null, attempts: 0, nextAttemptAt: expect.any(Date) },
+    });
     expect(read).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ attempts: { lt: 10 } }),
       }),
     );
-    expect(deliver).not.toHaveBeenCalled();
   });
 
   it('не отправляет вебхук, если запись уже забрал другой обработчик', async () => {

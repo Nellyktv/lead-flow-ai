@@ -3,6 +3,7 @@ import type { PanelRole } from 'shared';
 import {
   clearSession,
   getSessionRole,
+  readSession,
   setSession,
 } from '../middleware/session.js';
 import type { createAuthService } from '../service/auth-service.js';
@@ -28,8 +29,11 @@ export const createAuthController = (
 
     return openSession('owner', reply);
   },
-  demo: (_request: FastifyRequest, reply: FastifyReply) =>
-    openSession('demo', reply),
+  demo: (request: FastifyRequest, reply: FastifyReply) => {
+    // Между проверкой сессии и POST пользователь мог войти в другой вкладке.
+    const role = readSession(request);
+    return role ? reply.send({ role }) : openSession('demo', reply);
+  },
   session: (request: FastifyRequest) => ({ role: getSessionRole(request) }),
   logout: (_request: FastifyRequest, reply: FastifyReply) =>
     clearSession(reply).code(204).send(),

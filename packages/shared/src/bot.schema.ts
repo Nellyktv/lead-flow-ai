@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { leadDecisionSchema, leadIdSchema } from './lead.schema.js';
 
+export const NEW_LEAD_START_PAYLOAD = 'new';
 export const DAILY_MESSAGE_LIMIT = 20;
 export const MAX_MESSAGE_LENGTH = 4_096;
 const MAX_OWNER_CARD_TEXT_LENGTH = MAX_MESSAGE_LENGTH - 32;

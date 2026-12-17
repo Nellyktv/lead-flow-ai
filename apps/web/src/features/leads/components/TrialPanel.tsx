@@ -1,4 +1,4 @@
-import type { PanelRole } from 'shared/panel';
+import { NEW_LEAD_START_PAYLOAD, type PanelRole } from 'shared/panel';
 import { RequestState } from '../../../shared/components/RequestState';
 import { t } from '../../../shared/i18n/t';
 import { getTrialStartError } from '../../auth/auth-errors';
@@ -17,6 +17,9 @@ export const TrialPanel = ({ role }: Props) => {
   const { url, connected, items } = trials.data ?? {};
   const hasLead = Boolean(items?.length);
   const isOwner = role === 'owner';
+  const isNewLeadUrl = url?.endsWith(`?start=${NEW_LEAD_START_PAYLOAD}`);
+  const canActivate = url && !isNewLeadUrl && !connected && !hasLead;
+  const canCreateAnother = isNewLeadUrl && connected && hasLead;
   const handleStart = () => startTrial.mutate();
   const handleRetry = () => void trials.refetch();
 
@@ -33,15 +36,21 @@ export const TrialPanel = ({ role }: Props) => {
       )}
       {!trials.isError && trials.data && !isOwner && (
         <>
-          {url && (
+          {url && (canActivate || canCreateAnother) && (
             <>
-              <p>{t('trial.openInstructions')}</p>
+              <p>
+                {t(
+                  canCreateAnother
+                    ? 'trial.newLeadInstructions'
+                    : 'trial.openInstructions',
+                )}
+              </p>
               <a className="button" href={url} target="_blank" rel="noreferrer">
-                {t('trial.open')}
+                {t(canCreateAnother ? 'trial.newLead' : 'trial.open')}
               </a>
             </>
           )}
-          {(url || connected) && !hasLead && (
+          {(canActivate || connected) && !hasLead && (
             <>
               {connected && (
                 <p className={styles.trialStatus} role="status">
@@ -51,7 +60,7 @@ export const TrialPanel = ({ role }: Props) => {
               <p className="muted">{t('trial.example')}</p>
             </>
           )}
-          {!(url || connected || hasLead) && (
+          {!(canActivate || connected || hasLead) && (
             <>
               <p>{t('trial.intro')}</p>
               <button

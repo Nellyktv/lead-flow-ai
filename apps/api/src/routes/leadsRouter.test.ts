@@ -1,5 +1,5 @@
 import type { Message } from '@prisma/client';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEAD } from '../test/conversation-fixture.js';
 import { usePanelFixture } from '../test/panel-fixtures.js';
 
@@ -24,6 +24,13 @@ const FIRST_CLIENT_MESSAGE = { text: HTML_TEXT };
 
 describe('заявки панели', () => {
   const panel = usePanelFixture();
+
+  beforeEach(() => {
+    vi.spyOn(panel.db, '$transaction').mockImplementation((run) =>
+      run(panel.db),
+    );
+    vi.spyOn(panel.db.outbox, 'updateMany').mockResolvedValue({ count: 1 });
+  });
 
   const ownerHeaders = async () => panel.sessionHeaders(await panel.login());
   const demoHeaders = async () => panel.sessionHeaders(await panel.demo());
@@ -281,6 +288,7 @@ describe('заявки панели', () => {
       where: { id: LEAD.id, status: 'new', isDemo: false },
       data: STATUS_CHANGE,
     });
+    expect(panel.db.outbox.updateMany).toHaveBeenCalledOnce();
     expect(second.statusCode).toBe(409);
     expect(second.json()).toMatchObject({ status: 'taken' });
   });

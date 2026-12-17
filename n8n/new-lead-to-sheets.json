@@ -24,6 +24,43 @@
     },
     {
       "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEETS_DOCUMENT_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Заявки"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "leadId",
+              "lookupValue": "={{ $json.body.leadId }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "67daa32f-d272-4033-ba65-8bbf79463193",
+      "name": "Прочитать статус по leadId",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [260, 0],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Lead Flow Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
         "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
@@ -38,15 +75,16 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "leadId": "={{ $json.body.leadId }}",
-            "createdAt": "={{ $json.body.createdAt }}",
-            "service": "={{ $json.body.fields.service ?? '' }}",
-            "areaM2": "={{ $json.body.fields.areaM2 ?? '' }}",
-            "deadline": "={{ $json.body.fields.deadline ?? '' }}",
-            "budget": "={{ $json.body.fields.budget ?? '' }}",
-            "district": "={{ $json.body.fields.district ?? '' }}",
-            "name": "={{ $json.body.fields.name ?? '' }}",
-            "phone": "={{ $json.body.fields.phone ?? '' }}"
+            "leadId": "={{ $('Новая заявка').first().json.body.leadId }}",
+            "createdAt": "={{ $('Новая заявка').first().json.body.createdAt }}",
+            "service": "={{ $('Новая заявка').first().json.body.fields.service ?? '' }}",
+            "areaM2": "={{ $('Новая заявка').first().json.body.fields.areaM2 ?? '' }}",
+            "deadline": "={{ $('Новая заявка').first().json.body.fields.deadline ?? '' }}",
+            "budget": "={{ $('Новая заявка').first().json.body.fields.budget ?? '' }}",
+            "district": "={{ $('Новая заявка').first().json.body.fields.district ?? '' }}",
+            "name": "={{ $('Новая заявка').first().json.body.fields.name ?? '' }}",
+            "phone": "={{ $('Новая заявка').first().json.body.fields.phone ?? '' }}",
+            "status": "={{ $('Новая заявка').first().json.body.status === 'taken' ? 'В работе' : $('Новая заявка').first().json.body.status === 'rejected' ? 'Отклонена' : ($json.status === 'В работе' || $json.status === 'Отклонена') ? $json.status : 'Новая' }}"
           },
           "matchingColumns": ["leadId"],
           "schema": [
@@ -130,6 +168,15 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
             }
           ]
         },
@@ -141,7 +188,7 @@
       "name": "Записать по leadId",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [260, 0],
+      "position": [520, 0],
       "credentials": {
         "googleSheetsOAuth2Api": {
           "name": "Lead Flow Sheets"
@@ -151,6 +198,17 @@
   ],
   "connections": {
     "Новая заявка": {
+      "main": [
+        [
+          {
+            "node": "Прочитать статус по leadId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Прочитать статус по leadId": {
       "main": [
         [
           {

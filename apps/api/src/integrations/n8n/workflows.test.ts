@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 interface WorkflowNode {
@@ -24,9 +25,11 @@ const loadWorkflow = (name: string): Workflow =>
     ),
   );
 
-const findNode = (workflow: Workflow, type: string) => {
+const findNode = (workflow: Workflow, type: string, operation?: string) => {
   const node = workflow.nodes.find(
-    (entry) => entry.type === `n8n-nodes-base.${type}`,
+    (entry) =>
+      entry.type === `n8n-nodes-base.${type}` &&
+      (!operation || entry.parameters.operation === operation),
   );
   if (!node) throw new Error(`Отсутствует узел ${type}`);
   return node;
@@ -41,7 +44,8 @@ describe('экспорт процессов n8n', () => {
   it('ждёт записи Sheets перед ответом и обновляет строку по leadId', () => {
     const workflow = loadWorkflow('new-lead-to-sheets');
     const webhook = findNode(workflow, 'webhook');
-    const sheets = findNode(workflow, 'googleSheets');
+    const sheets = findNode(workflow, 'googleSheets', 'appendOrUpdate');
+    const lookup = findNode(workflow, 'googleSheets', 'read');
 
     expect(webhook.parameters).toMatchObject({
       httpMethod: 'POST',
@@ -49,17 +53,78 @@ describe('экспорт процессов n8n', () => {
       responseMode: 'lastNode',
       responseData: 'noData',
     });
-    expect(getNextNodes(workflow, webhook.name)).toEqual([[sheets.name]]);
+    expect(getNextNodes(workflow, webhook.name)).toEqual([[lookup.name]]);
+    expect(getNextNodes(workflow, lookup.name)).toEqual([[sheets.name]]);
+    expect(lookup).toMatchObject({
+      alwaysOutputData: true,
+      parameters: {
+        documentId: sheets.parameters.documentId,
+        sheetName: sheets.parameters.sheetName,
+        filtersUI: {
+          values: [
+            { lookupColumn: 'leadId', lookupValue: '={{ $json.body.leadId }}' },
+          ],
+        },
+        options: { returnFirstMatch: true },
+      },
+    });
+    expect(lookup.onError).toBeUndefined();
     expect(sheets.parameters).toMatchObject({
       operation: 'appendOrUpdate',
       columns: {
         matchingColumns: ['leadId'],
-        value: { leadId: '={{ $json.body.leadId }}' },
+        value: {
+          leadId: `={{ $('${webhook.name}').first().json.body.leadId }}`,
+        },
       },
       options: { cellFormat: 'RAW' },
     });
     expect(sheets.onError).toBeUndefined();
   });
+
+  it.each([
+    [{ status: 'new' }, {}, 'Новая'],
+    [{ status: 'taken' }, { status: 'Новая' }, 'В работе'],
+    [{ status: 'rejected' }, { status: 'Новая' }, 'Отклонена'],
+    [{}, {}, 'Новая'],
+    [{ status: 'new' }, { status: 'В работе' }, 'В работе'],
+    [{ status: 'new' }, { status: 'Отклонена' }, 'Отклонена'],
+    [{}, { status: 'В работе' }, 'В работе'],
+    [{}, { status: 'Отклонена' }, 'Отклонена'],
+  ])(
+    'пишет в последний столбец Sheets статус для %j при строке %j',
+    (body, row, expected) => {
+      const workflow = loadWorkflow('new-lead-to-sheets');
+      const webhook = findNode(workflow, 'webhook');
+      const sheets = findNode(workflow, 'googleSheets', 'appendOrUpdate');
+      const { value, schema } = sheets.parameters.columns as {
+        value: Record<string, string>;
+        schema: { id: string; displayName: string }[];
+      };
+      expect(schema.at(-1)).toMatchObject({
+        id: 'status',
+        displayName: 'status',
+      });
+      expect(Object.keys(value).at(-1)).toBe('status');
+      const expression = /^=\{\{ (.+) \}\}$/u.exec(value.status);
+      if (!expression) throw new Error('В таблице нет выражения для статуса');
+      const result = runInNewContext(
+        expression[1],
+        {
+          $json: row,
+          $: (name: string) => {
+            expect(name).toBe(webhook.name);
+            return { first: () => ({ json: { body } }) };
+          },
+        },
+        {
+          timeout: 100,
+          contextCodeGeneration: { strings: false, wasm: false },
+        },
+      );
+      expect(result).toBe(expected);
+    },
+  );
 
   it('после сбоя Telegram пропускает заявку до следующего запуска и не ставит отметку', () => {
     const workflow = loadWorkflow('reminders');

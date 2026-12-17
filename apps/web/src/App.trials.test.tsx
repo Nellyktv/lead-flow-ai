@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { apiError, LEAD, renderApp, resetPanelMocks } from './test/panel';
 import { getSession, loginTrial } from './api/auth.api';
@@ -7,6 +8,7 @@ import { api } from './api/client.api';
 import { getLead, getTrials, updateLeadStatus } from './api/leads.api';
 
 const TRIAL_URL = `https://t.me/TrialTestBot?start=trial_${'x'.repeat(32)}`;
+const NEW_LEAD_URL = 'https://t.me/TrialTestBot?start=new';
 const EMPTY_TRIALS = { url: null, connected: false, items: [] };
 const TRIAL_LEAD = {
   ...LEAD,
@@ -27,6 +29,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  focusManager.setFocused(undefined);
   vi.restoreAllMocks();
 });
 
@@ -128,6 +131,88 @@ it('показывает две заявки одного посетителя �
     await user.click(screen.getByRole('link', { name: 'К списку заявок' }));
   }
 });
+
+it('открывает бота для ещё одной заявки, показывает обе заявки и скрывает ссылку после деактивации', async () => {
+  vi.mocked(getSession).mockResolvedValue({ role: 'demo' });
+  const active = { url: NEW_LEAD_URL, connected: true };
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { ...active, items: [TRIAL_LEAD] },
+  });
+  renderApp('/leads');
+
+  const action = await screen.findByRole('link', {
+    name: 'Создать ещё заявку',
+  });
+  expect(action).toHaveAttribute('href', NEW_LEAD_URL);
+  expect(action).toHaveAttribute('target', '_blank');
+  expect(action).toHaveAttribute('rel', 'noreferrer');
+  expect(screen.queryByRole('link', { name: 'Открыть Telegram' })).toBeNull();
+  expect(
+    screen.getByText(
+      'Нажмите «Старт» в боте и опишите другой ремонт. Заявка появится здесь.',
+    ),
+  ).toBeVisible();
+
+  const refreshPanel = () => {
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  };
+  const items = [LEAD, TRIAL_LEAD];
+  get.mockResolvedValue({ data: { ...active, items } });
+  refreshPanel();
+  expect(await screen.findByText(LEAD.fields.service)).toBeVisible();
+  expect(screen.getByText(TRIAL_LEAD.fields.service)).toBeVisible();
+
+  get.mockResolvedValue({ data: { ...EMPTY_TRIALS, items } });
+  refreshPanel();
+  await waitFor(() => expect(action).not.toBeInTheDocument());
+  expect(screen.getByText(LEAD.fields.service)).toBeVisible();
+  expect(screen.getByText(TRIAL_LEAD.fields.service)).toBeVisible();
+});
+
+it.each([
+  {
+    role: 'demo',
+    response: { url: TRIAL_URL, connected: false, items: [] },
+    activation: true,
+  },
+  {
+    role: 'demo',
+    response: { url: NEW_LEAD_URL, connected: true, items: [] },
+    activation: false,
+  },
+  {
+    role: 'owner',
+    response: { url: NEW_LEAD_URL, connected: true, items: [TRIAL_LEAD] },
+    activation: false,
+  },
+] as const)(
+  'показывает действие новой заявки только при подходящей сессии и наличии заявки ($role, $activation)',
+  async ({ role, response, activation }) => {
+    vi.mocked(getSession).mockResolvedValue({ role });
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ data: response });
+    renderApp('/leads');
+
+    if (activation) {
+      expect(
+        await screen.findByRole('link', { name: 'Открыть Telegram' }),
+      ).toHaveAttribute('href', TRIAL_URL);
+    } else if (role === 'owner') {
+      expect(await screen.findByText(TRIAL_LEAD.fields.service)).toBeVisible();
+    } else {
+      expect(await screen.findByText('Ожидаем тестовую заявку')).toBeVisible();
+      expect(
+        screen.queryByRole('link', { name: 'Открыть Telegram' }),
+      ).toBeNull();
+    }
+    expect(get).toHaveBeenCalledWith('/trials');
+    expect(
+      screen.queryByRole('link', { name: 'Создать ещё заявку' }),
+    ).toBeNull();
+  },
+);
 
 it('разрешает демосессии менять статус личной заявки через отдельный маршрут', async () => {
   vi.mocked(getSession).mockResolvedValue({ role: 'demo' });
