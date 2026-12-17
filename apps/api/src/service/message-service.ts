@@ -63,6 +63,33 @@ export const getMessageReply = (message: {
       }
     : undefined;
 
+export const getChatClient = async (
+  db: Prisma.TransactionClient,
+  telegramId: string,
+) => {
+  const client = await db.client.findUnique({
+    where: { telegramId },
+    select: {
+      id: true,
+      trialMode: true,
+      activeTrial: { select: { clientId: true, expiresAt: true } },
+    },
+  });
+  if (!client) return { reason: 'start_required' } as const;
+
+  const trial = client.activeTrial;
+  if (
+    (client.trialMode && !trial) ||
+    (trial && (!trial.clientId || trial.expiresAt.getTime() <= Date.now()))
+  )
+    return { reason: 'trial_expired' } as const;
+  return {
+    accountId: client.id,
+    clientId: trial?.clientId ?? client.id,
+    trial: Boolean(trial),
+  };
+};
+
 export const saveIncomingMessage = async (
   db: PrismaClient,
   message: BotMessage,
@@ -71,37 +98,23 @@ export const saveIncomingMessage = async (
   try {
     return await db.$transaction(async (tx) => {
       const { telegramId, text, updateId } = message;
-      const client = await tx.client.findUnique({
-        where: { telegramId },
-        select: {
-          id: true,
-          trialMode: true,
-          activeTrial: { select: { clientId: true, expiresAt: true } },
-        },
-      });
-      if (!client) return { reason: 'start_required' } as const;
-
-      const trial = client.activeTrial;
-      if (
-        (client.trialMode && !trial) ||
-        (trial && (!trial.clientId || trial.expiresAt.getTime() <= Date.now()))
-      )
-        return { reason: 'trial_expired' } as const;
+      const client = await getChatClient(tx, telegramId);
+      if (client.reason) return { reason: client.reason };
       const accepted = await findAcceptedMessage(tx, message);
       if (accepted) return { accepted };
 
-      if (!(await consumeDailyMessage(tx, client.id, localDate))) {
+      if (!(await consumeDailyMessage(tx, client.accountId, localDate))) {
         const duplicate = await findAcceptedMessage(tx, message);
         return duplicate
           ? { accepted: duplicate }
           : ({ reason: 'daily_limit' } as const);
       }
 
-      const clientId = trial?.clientId ?? client.id;
+      const { clientId } = client;
       const conversation = await tx.conversation.upsert({
-        where: { clientId },
-        create: { clientId },
-        update: { clientId },
+        where: { activeFor: clientId },
+        create: { clientId, activeFor: clientId },
+        update: { activeFor: clientId },
       });
       const { id } = await tx.message.create({
         data: {
@@ -117,7 +130,7 @@ export const saveIncomingMessage = async (
           id,
           conversationId: conversation.id,
           conversation,
-          trial: Boolean(trial),
+          trial: client.trial,
           reply: null,
         },
       };

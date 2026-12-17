@@ -1,5 +1,6 @@
 import {
   botMessageSchema,
+  botNewLeadSchema,
   botReplies,
   botStartSchema,
   MAX_MESSAGE_LENGTH,
@@ -28,12 +29,22 @@ export const createBotService = (api: BotApi) => ({
   },
   message: async (telegramId: number, updateId: number, text: string) => {
     if (text.length > MAX_MESSAGE_LENGTH)
-      return { reply: ru.tooLong, ownerCard: null };
+      return { reply: ru.tooLong, leadId: null, ownerCard: null };
     const input = botMessageSchema.safeParse({ telegramId, updateId, text });
-    if (!input.success) return { reply: ru.textOnly, ownerCard: null };
+    if (!input.success)
+      return { reply: ru.textOnly, leadId: null, ownerCard: null };
 
     const result = await api.sendMessage(input.data);
-    return result ?? { reply: botReplies.unavailable, ownerCard: null };
+    return (
+      result ?? { reply: botReplies.unavailable, leadId: null, ownerCard: null }
+    );
+  },
+  newLead: async (telegramId: number, updateId: number) => {
+    const input = botNewLeadSchema.safeParse({ telegramId, updateId });
+    if (!input.success) return botReplies.unavailable;
+
+    const result = await api.newLead(input.data);
+    return result?.reply ?? botReplies.unavailable;
   },
   invite: async (ownerTelegramId: string, botUsername: string) => {
     const result = await api.createInvite({

@@ -18,15 +18,15 @@ enum LeadStatus {
 }
 
 model Client {
-  id           String        @id @default(cuid())
-  telegramId   String        @unique
-  inviteId     String?
-  invite       Invite?       @relation(fields: [inviteId], references: [id], onDelete: Restrict)
-  conversation Conversation?
-  dailyUsage   DailyUsage[]
-  trialMode    Boolean       @default(false)
-  trial        DemoTrial?    @relation("TrialClient")
-  activeTrial  DemoTrial?    @relation("TrialAccount")
+  id            String         @id @default(cuid())
+  telegramId    String         @unique
+  inviteId      String?
+  invite        Invite?        @relation(fields: [inviteId], references: [id], onDelete: Restrict)
+  conversations Conversation[]
+  dailyUsage    DailyUsage[]
+  trialMode     Boolean        @default(false)
+  trial         DemoTrial?     @relation("TrialClient")
+  activeTrial   DemoTrial?     @relation("TrialAccount")
 }
 
 model DemoTrial {
@@ -52,12 +52,16 @@ model Invite {
 
 model Conversation {
   id                  String    @id @default(cuid())
-  clientId            String    @unique
+  clientId            String
+  activeFor           String?   @unique
   client              Client    @relation(fields: [clientId], references: [id])
+  closedByUpdateId    BigInt?   @unique
   clarificationsAsked Int       @default(0)
   createdAt           DateTime  @default(now())
   messages            Message[]
   lead                Lead?
+
+  @@index([clientId])
 }
 
 model Message {

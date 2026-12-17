@@ -101,6 +101,9 @@ export const useBotPostgres = () => {
   const send = (text: string, updateId = testUpdateId(), id = telegramId) =>
     post('/bot/messages', { telegramId: id, text, updateId });
 
+  const startNewLead = (id = telegramId, updateId?: number) =>
+    post('/bot/leads/new', { telegramId: id, updateId });
+
   const changeLeadStatus = (leadId: string, status: 'taken' | 'rejected') =>
     app.inject({
       method: 'PATCH',
@@ -156,6 +159,7 @@ export const useBotPostgres = () => {
     inviteCodes,
     start,
     send,
+    startNewLead,
     changeLeadStatus,
     createInvite,
     allowClient,

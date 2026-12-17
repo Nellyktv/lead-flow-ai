@@ -11,7 +11,7 @@ import {
   panelCredentialsSchema,
   type PanelCredentials,
 } from '../schemas/panel-credentials.schema.js';
-import { purgeExpiredTrials } from '../service/trial-service.js';
+import { startTrialCleanup } from '../service/trial-service.js';
 import { authRouter } from './authRouter.js';
 import { leadsRouter } from './leadsRouter.js';
 import { trialsRouter, type TrialBot } from './trialsRouter.js';
@@ -52,18 +52,15 @@ export const panelRouter: FastifyPluginAsync<PanelOptions> = async (
 
   app.register(authRouter, { ownerPassword, cloudflare, prefix: '/auth' });
   if (trialBotUsername) {
-    const cleanup = () =>
-      purgeExpiredTrials(db).catch(() => {
+    let stopCleanup: ReturnType<typeof startTrialCleanup> | undefined;
+    app.addHook('onListen', async () => {
+      stopCleanup = startTrialCleanup(db, () => {
         app.log.error('Trial cleanup failed');
       });
-    let timer: NodeJS.Timeout | undefined;
-    app.addHook('onListen', async () => {
-      await cleanup();
-      timer = setInterval(cleanup, 60_000).unref();
     });
-    app.addHook('onClose', async () => clearInterval(timer));
+    app.addHook('onClose', async () => stopCleanup?.());
   }
-  app.register(trialsRouter, { db, trialBotUsername });
+  app.register(trialsRouter, { db, trialBotUsername, cloudflare });
   app.register(leadsRouter, { db, prefix: '/leads' });
   app.register(statsRouter, { db, timezone, prefix: '/stats' });
 };

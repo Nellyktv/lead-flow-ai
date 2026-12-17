@@ -5,10 +5,34 @@ import { hashSecret } from '../utils/compare-secret.js';
 
 export const TRIAL_TTL_SECONDS = 24 * 60 * 60;
 export const TRIAL_PREFIX = 'trial_';
+const MINUTE_MS = 60_000;
+const MAX_TRIALS_PER_MINUTE = 60;
+const MAX_TRIALS_PER_IP = 5;
 const SHADOW_PREFIX = 'lead-flow:trial:';
 const INVALID = { ok: false, reason: 'invalid' } as const;
 
 export const trialId = (code: string) => hashSecret(code).toString('hex');
+
+export const createTrialLimiter = () => {
+  const requestsByIp = new Map<string, number>();
+  let windowStart = Date.now();
+  let requests = 0;
+
+  return (ip: string) => {
+    const now = Date.now();
+    if (now - windowStart >= MINUTE_MS) {
+      windowStart = now;
+      requestsByIp.clear();
+      requests = 0;
+    }
+    const count = requestsByIp.get(ip) ?? 0;
+    if (count >= MAX_TRIALS_PER_IP || requests >= MAX_TRIALS_PER_MINUTE)
+      return false;
+    requestsByIp.set(ip, count + 1);
+    requests++;
+    return true;
+  };
+};
 
 export const issueTrial = async (db: PrismaClient) => {
   const code = TRIAL_PREFIX + randomBytes(24).toString('base64url');
@@ -102,6 +126,24 @@ export const purgeExpiredTrials = (db: PrismaClient, ids?: string[]) =>
     });
     if (clientIds.length)
       await tx.client.deleteMany({
-        where: { ...client, trial: null, conversation: null },
+        where: { ...client, trial: null, conversations: { none: {} } },
       });
   });
+
+export const startTrialCleanup = (db: PrismaClient, onError: () => void) => {
+  let pending: Promise<void> | undefined;
+  const cleanup = () => {
+    pending ??= purgeExpiredTrials(db)
+      .catch(onError)
+      .finally(() => {
+        pending = undefined;
+      });
+  };
+  cleanup();
+  const timer = setInterval(cleanup, MINUTE_MS).unref();
+
+  return async () => {
+    clearInterval(timer);
+    await pending;
+  };
+};

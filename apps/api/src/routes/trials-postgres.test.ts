@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   DAILY_MESSAGE_LIMIT,
   panelDetailSchema,
   panelListSchema,
 } from 'shared';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import ru from '../i18n/ru.json' with { type: 'json' };
 import { activateTrial, purgeExpiredTrials } from '../service/trial-service.js';
@@ -206,7 +206,7 @@ describePostgres('персональное демо в PostgreSQL', () => {
     }
   });
 
-  it('изолирует заявки посетителей и даёт владелице управлять обеими', async () => {
+  it('изолирует в том числе вторую заявку посетителя и даёт владелице управлять всеми', async () => {
     const mine = await createTrial();
     const other = await createTrial();
     const otherId = testTelegramId();
@@ -220,13 +220,24 @@ describePostgres('персональное демо в PostgreSQL', () => {
     await activate(mine.code);
     await activate(other.code, otherId);
     const myLead = await submitTrialLead();
+    expect((await bot.startNewLead()).statusCode).toBe(200);
+    const mySecondLead = await submitTrialLead();
+    expect(mySecondLead).not.toBe(myLead);
+    const myIds = [myLead, mySecondLead];
     const otherLead = await submitTrialLead(otherId);
 
     expect((await getTrials(mine.headers)).json()).toMatchObject({
       url: null,
       connected: true,
-      items: [{ id: myLead, status: 'new', isDemo: true }],
+      items: expect.arrayContaining(
+        myIds.map((id) =>
+          expect.objectContaining({ id, status: 'new', isDemo: true }),
+        ),
+      ),
     });
+    expect(
+      (await getTrials(mine.headers)).json<{ items: unknown[] }>().items,
+    ).toHaveLength(2);
     const detail = await getDetail(myLead, mine.headers);
     expect(detail.statusCode).toBe(200);
     expect(panelDetailSchema.parse(detail.json())).toMatchObject({
@@ -236,26 +247,33 @@ describePostgres('персональное демо в PostgreSQL', () => {
       ]),
     });
     for (const headers of [other.headers, regular]) {
-      expect((await getDetail(myLead, headers)).statusCode).toBe(404);
-      expect((await takeTrial(myLead, headers)).statusCode).toBe(404);
+      for (const id of myIds) {
+        expect((await getDetail(id, headers)).statusCode).toBe(404);
+        expect((await takeTrial(id, headers)).statusCode).toBe(404);
+      }
     }
+    expect((await getDetail(mySecondLead, mine.headers)).statusCode).toBe(200);
     expect((await getDetail(otherLead, mine.headers)).statusCode).toBe(404);
     expect((await getTrials(regular)).json()).toEqual(EMPTY_TRIALS);
     expect((await getTrials(owner)).json()).toMatchObject({
       items: expect.arrayContaining([
         expect.objectContaining({ id: myLead, isDemo: true }),
+        expect.objectContaining({ id: mySecondLead, isDemo: true }),
         expect.objectContaining({ id: otherLead, isDemo: true }),
       ]),
     });
     expect((await getDetail(otherLead, owner)).statusCode).toBe(200);
     expect((await takeTrial(myLead, mine.headers)).statusCode).toBe(200);
+    expect((await takeTrial(mySecondLead, owner)).statusCode).toBe(200);
     expect((await takeTrial(otherLead, owner)).statusCode).toBe(200);
     expect((await getTrials(mine.headers)).json()).toMatchObject({
-      items: [{ id: myLead, status: 'taken' }],
+      items: expect.arrayContaining(
+        myIds.map((id) => expect.objectContaining({ id, status: 'taken' })),
+      ),
     });
     expect(
       await bot.db.outbox.count({
-        where: { leadId: { in: [myLead, otherLead] } },
+        where: { leadId: { in: [...myIds, otherLead] } },
       }),
     ).toBe(0);
     for (const headers of [owner, regular, mine.headers]) {
@@ -264,6 +282,7 @@ describePostgres('персональное демо в PostgreSQL', () => {
       const { items } = panelListSchema.parse(regularList.json());
       const visibleIds = items.map(({ id }) => id);
       expect(visibleIds).not.toContain(myLead);
+      expect(visibleIds).not.toContain(mySecondLead);
       expect(visibleIds).not.toContain(otherLead);
     }
     const currentStats = await app.inject({
@@ -337,6 +356,10 @@ describePostgres('персональное демо в PostgreSQL', () => {
     const neighbor = await createTrial();
     await activate(used.code);
     const leadId = await submitTrialLead();
+    expect((await bot.startNewLead()).statusCode).toBe(200);
+    const secondLeadId = await submitTrialLead();
+    expect(secondLeadId).not.toBe(leadId);
+    const leadIds = [leadId, secondLeadId];
     const trial = await bot.db.demoTrial.findUniqueOrThrow({
       where: { id: used.id },
     });
@@ -349,7 +372,24 @@ describePostgres('персональное демо в PostgreSQL', () => {
     });
     expect((await getTrials(used.headers)).json()).toEqual(EMPTY_TRIALS);
     expect((await getDetail(leadId, used.headers)).statusCode).toBe(404);
+    expect((await getDetail(secondLeadId, used.headers)).statusCode).toBe(404);
     expect((await bot.start(unused.code)).json()).toEqual(INVALID_CODE);
+    const beforeNew = bot.chat.mock.calls.length;
+    expect((await bot.startNewLead()).json()).toEqual({
+      reply: ru.trialExpired,
+    });
+    expect(bot.chat).toHaveBeenCalledTimes(beforeNew);
+
+    const conversations = await bot.db.conversation.findMany({
+      where: { clientId },
+    });
+    expect(conversations).toHaveLength(2);
+    const conversationIds = conversations.map(({ id }) => id);
+    expect(
+      await bot.db.message.count({
+        where: { conversationId: { in: conversationIds } },
+      }),
+    ).toBeGreaterThanOrEqual(4);
 
     await bot.start();
     bot.chat.mockResolvedValueOnce(TEST_SAVE_LEAD);
@@ -369,7 +409,13 @@ describePostgres('персональное демо в PostgreSQL', () => {
     expect(
       await bot.db.client.findUnique({ where: { id: clientId } }),
     ).toBeNull();
-    expect(await bot.db.lead.findUnique({ where: { id: leadId } })).toBeNull();
+    expect(await bot.db.lead.count({ where: { id: { in: leadIds } } })).toBe(0);
+    expect(await bot.db.conversation.count({ where: { clientId } })).toBe(0);
+    expect(
+      await bot.db.message.count({
+        where: { conversationId: { in: conversationIds } },
+      }),
+    ).toBe(0);
     expect(
       await bot.db.demoTrial.findUnique({ where: { id: neighbor.id } }),
     ).not.toBeNull();
@@ -381,5 +427,103 @@ describePostgres('персональное демо в PostgreSQL', () => {
         expect.objectContaining({ text: TEST_LEAD_TEXT }),
       ]),
     );
+  });
+
+  describe('возврат из персонального демо в рабочий чат', () => {
+    it('после очистки демо и /start продолжает прежнюю рабочую заявку', async () => {
+      const trial = await createTrial();
+      await bot.start();
+      bot.chat.mockResolvedValueOnce(TEST_SAVE_LEAD);
+      expect((await bot.send(TEST_LEAD_TEXT)).statusCode).toBe(200);
+      const [workLead] = await bot.getLeads();
+      const workHistory = await bot.getMessages();
+      expect(workHistory).toHaveLength(2);
+      expect((await bot.start(trial.code)).json()).toEqual(ACTIVATED);
+      const trialLead = await submitTrialLead();
+
+      await bot.db.demoTrial.update({
+        where: { id: trial.id },
+        data: { expiresAt: new Date(0) },
+      });
+      await purgeExpiredTrials(bot.db, [trial.id]);
+      expect(
+        await bot.db.lead.findUnique({ where: { id: trialLead } }),
+      ).toBeNull();
+      const followUp = 'Можно уточнить время для рабочего ремонта?';
+      expect((await bot.send(followUp)).json()).toMatchObject({
+        reply: ru.trialExpired,
+        leadId: null,
+      });
+      expect(await bot.getMessages()).toEqual(workHistory);
+
+      expect((await bot.start()).json()).toEqual({ ok: true });
+      expect((await bot.send(followUp)).json()).toMatchObject({
+        reply: ru.leadSupplementReply,
+        leadId: workLead.id,
+      });
+      expect(await bot.getLeads()).toEqual([workLead]);
+      expect(await bot.getMessages()).toMatchObject([
+        ...workHistory,
+        {
+          conversationId: workLead.conversationId,
+          from: 'client',
+          text: followUp,
+        },
+        {
+          conversationId: workLead.conversationId,
+          from: 'studio',
+          text: ru.leadSupplementReply,
+        },
+      ]);
+      expect(bot.chat).toHaveBeenCalledTimes(2);
+    });
+
+    it('выходит из демо только после успешной проверки обычного приглашения', async () => {
+      const trial = await createTrial();
+      const expired = await bot.createInvite();
+      await bot.db.invite.update({
+        where: { code: expired },
+        data: { expiresAt: new Date(0) },
+      });
+      const exhausted = await bot.createInvite();
+      expect((await bot.start(exhausted, testTelegramId())).json()).toEqual({
+        ok: true,
+      });
+      const valid = await bot.createInvite();
+      await activate(trial.code);
+      const { activeFor } = await bot.db.demoTrial.findUniqueOrThrow({
+        where: { id: trial.id },
+      });
+      expect(activeFor).toEqual(expect.any(String));
+
+      for (const [code, reason] of [
+        [randomUUID(), 'invalid'],
+        [expired, 'expired'],
+        [exhausted, 'exhausted'],
+      ]) {
+        const response = await bot.start(code);
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ ok: false, reason });
+        expect(
+          await bot.db.demoTrial.findUnique({ where: { id: trial.id } }),
+        ).toMatchObject({ activeFor });
+      }
+
+      const trialLead = await submitTrialLead();
+      expect(await bot.getLeads()).toEqual([]);
+      expect((await bot.start(valid)).json()).toEqual({ ok: true });
+      expect(
+        await bot.db.demoTrial.findUnique({ where: { id: trial.id } }),
+      ).toMatchObject({ activeFor: null });
+      bot.chat.mockResolvedValueOnce(TEST_SAVE_LEAD);
+      const workLead = (await bot.send(TEST_LEAD_TEXT)).json<{
+        leadId: string;
+      }>();
+      expect(workLead.leadId).toEqual(expect.any(String));
+      expect(workLead.leadId).not.toBe(trialLead);
+      expect(await bot.getLeads()).toMatchObject([
+        { id: workLead.leadId, isDemo: false },
+      ]);
+    });
   });
 });

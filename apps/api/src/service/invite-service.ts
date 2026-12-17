@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { Invite, PrismaClient } from '@prisma/client';
+import type { Invite, Prisma, PrismaClient } from '@prisma/client';
 import type { BotInvite, BotStart, BotStartResult } from 'shared';
 import { activateTrial, TRIAL_PREFIX } from './trial-service.js';
 import { getInviteTable } from '../db.js';
@@ -25,6 +25,21 @@ export const createInvite = async (
   });
 };
 
+const returnToWork = async (
+  tx: Prisma.TransactionClient,
+  telegramId: string,
+) => {
+  await tx.client.updateMany({
+    where: { telegramId, trialMode: true },
+    data: { trialMode: false },
+  });
+  await tx.demoTrial.updateMany({
+    where: { account: { telegramId } },
+    data: { activeFor: null },
+  });
+  return { ok: true } as const;
+};
+
 export const redeemInvite = (
   db: PrismaClient,
   { telegramId, code, updateId }: BotStart,
@@ -32,24 +47,16 @@ export const redeemInvite = (
   code?.startsWith(TRIAL_PREFIX)
     ? activateTrial(db, telegramId, code, updateId)
     : db.$transaction(async (tx) => {
-        await tx.client.updateMany({
-          where: { telegramId, trialMode: true },
-          data: { trialMode: false },
-        });
-        await tx.demoTrial.updateMany({
-          where: { account: { telegramId } },
-          data: { activeFor: null },
-        });
         if (code === undefined) {
           await tx.client.createMany({
             data: { telegramId },
             skipDuplicates: true,
           });
-          return { ok: true };
+          return returnToWork(tx, telegramId);
         }
 
         const client = await tx.client.findUnique({ where: { telegramId } });
-        if (client) return { ok: true };
+        if (client && !client.trialMode) return { ok: true };
 
         const [invite] = await tx.$queryRaw<InviteUsage[]>`
       SELECT "id", "uses", "maxUses", "expiresAt"
@@ -58,11 +65,13 @@ export const redeemInvite = (
         if (!invite) return { ok: false, reason: 'invalid' };
 
         const activated = await tx.client.findUnique({ where: { telegramId } });
-        if (activated) return { ok: true };
+        if (activated && !activated.trialMode) return { ok: true };
         if (invite.expiresAt.getTime() <= Date.now())
           return { ok: false, reason: 'expired' };
         if (invite.uses >= invite.maxUses)
           return { ok: false, reason: 'exhausted' };
+
+        if (activated) return returnToWork(tx, telegramId);
 
         const inserted = await tx.client.createMany({
           data: { telegramId, inviteId: invite.id },

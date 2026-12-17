@@ -23,6 +23,11 @@ export const botStartSchema = z.strictObject({
   updateId: z.int().nonnegative().optional(),
 });
 
+export const botNewLeadSchema = botStartSchema.pick({
+  telegramId: true,
+  updateId: true,
+});
+
 export const botMessageSchema = z.strictObject({
   telegramId: telegramIdSchema,
   updateId: z.int().nonnegative(),
@@ -55,6 +60,10 @@ export const botMessageResultSchema = z.object({
     .default(null),
 });
 
+export const botNewLeadResultSchema = botMessageResultSchema.pick({
+  reply: true,
+});
+
 export const botInviteResultSchema = z.object({ code: inviteCodeSchema });
 
 export const botLeadStatusSchema = z.strictObject({
@@ -71,6 +80,8 @@ export const botLeadStatusConflictSchema = z.object({
 });
 
 export type BotStart = z.infer<typeof botStartSchema>;
+export type BotNewLead = z.infer<typeof botNewLeadSchema>;
+export type BotNewLeadResult = z.infer<typeof botNewLeadResultSchema>;
 export type BotMessage = z.infer<typeof botMessageSchema>;
 export type BotInvite = z.infer<typeof botInviteSchema>;
 export type BotStartResult = z.infer<typeof botStartResultSchema>;

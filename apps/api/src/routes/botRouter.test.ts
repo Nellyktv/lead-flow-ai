@@ -22,6 +22,7 @@ describe('маршруты бота', () => {
   let app: ReturnType<typeof createApp>;
   let db: ReturnType<typeof createDb>;
   let logs: string;
+  const startNewLead = vi.fn();
   const chat = vi.fn<LlmClient['chat']>();
   const handleMessage =
     vi.fn<
@@ -32,10 +33,12 @@ describe('маршруты бота', () => {
 
   beforeEach(() => {
     logs = '';
+    startNewLead.mockReset();
     chat.mockReset();
     handleMessage.mockReset();
     vi.spyOn(conversationService, 'createConversationService').mockReturnValue({
       handleMessage,
+      startNewLead,
     });
     db = createDb('postgresql://test:test@127.0.0.1:1/unused');
     const stream = new Writable({
@@ -63,6 +66,25 @@ describe('маршруты бота', () => {
   });
 
   it.each([
+    {},
+    { telegramId: '0' },
+    { telegramId: CLIENT_ID, clientId: 'other' },
+  ])('отклоняет некорректный запрос новой заявки %j', async (payload) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/bot/leads/new',
+      headers: TEST_AUTH_HEADERS,
+      payload,
+    });
+    expect(response.statusCode).toBe(400);
+    expect(startNewLead).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      url: '/bot/leads/new',
+      payload: { telegramId: CLIENT_ID },
+    },
     {
       url: '/bot/start',
       payload: { telegramId: CLIENT_ID },

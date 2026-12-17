@@ -33,7 +33,8 @@ const createSeedFixture = () => {
     return { count: LEAD_COUNT };
   });
   const createClient = vi.fn(async ({ data }: Prisma.ClientCreateArgs) => {
-    const lead = data.conversation?.create?.lead?.create;
+    const created = data.conversations?.create;
+    const lead = (Array.isArray(created) ? created[0] : created)?.lead?.create;
     if (!lead) throw new Error('Тест ожидал заявку во вложенной записи');
     stored.push({ isDemo: lead.isDemo === true });
   });
@@ -206,7 +207,7 @@ describe('демо-данные', () => {
     expect(tx.client.findMany).toHaveBeenCalledExactlyOnceWith({
       where: {
         inviteId: SEED_INVITE_ID,
-        conversation: { lead: { isDemo: true } },
+        conversations: { some: { lead: { isDemo: true } } },
       },
       select: { id: true },
     });
@@ -217,7 +218,7 @@ describe('демо-данные', () => {
       where: { clientId: ids, lead: null },
     });
     expect(tx.client.deleteMany).toHaveBeenCalledExactlyOnceWith({
-      where: { id: ids, conversation: null },
+      where: { id: ids, conversations: { none: {} } },
     });
   });
 

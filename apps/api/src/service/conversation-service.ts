@@ -4,6 +4,8 @@ import {
   type AgentAction,
   type BotMessage,
   type BotMessageResult,
+  type BotNewLead,
+  type BotNewLeadResult,
   type BusinessConfig,
 } from 'shared';
 import { runAgent } from '../agent/run-agent.js';
@@ -12,6 +14,7 @@ import ru from '../i18n/ru.json' with { type: 'json' };
 import type { LlmClient, LlmRequest } from '../integrations/llm/index.js';
 import { createLead } from './lead-service.js';
 import {
+  getChatClient,
   getMessageReply,
   getSavedMessageReply,
   saveIncomingMessage,
@@ -26,6 +29,14 @@ interface ConversationOptions {
   llm: LlmClient;
   config: BusinessConfig;
 }
+
+const UPDATE_ORDER_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const refusal = {
+  start_required: botReplies.startRequired,
+  trial_expired: ru.trialExpired,
+  daily_limit: ru.dailyLimitReply,
+};
 
 const getReply = (action: AgentAction, config: BusinessConfig) => {
   if (action.type === 'ask_clarification') return action.question;
@@ -102,7 +113,7 @@ export const createConversationService = ({
   llm,
   config,
 }: ConversationOptions) => {
-  const pending = new Map<string, Promise<BotMessageResult>>();
+  const pending = new Map<string, Promise<unknown>>();
   const localDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: config.workingHours.timezone,
     year: 'numeric',
@@ -118,15 +129,8 @@ export const createConversationService = ({
       message,
       localDate,
     );
-    if (!accepted) {
-      if (reason === 'trial_expired')
-        return { reply: ru.trialExpired, leadId: null, ownerCard: null };
-      const reply =
-        reason === 'start_required'
-          ? botReplies.startRequired
-          : ru.dailyLimitReply;
-      return { reply, leadId: null, ownerCard: null };
-    }
+    if (!accepted)
+      return { reply: refusal[reason], leadId: null, ownerCard: null };
     const reply = getMessageReply(accepted);
     if (reply) return reply;
 
@@ -168,13 +172,9 @@ export const createConversationService = ({
     }
   };
 
-  const handleMessage = async (message: BotMessage) => {
-    const { telegramId } = message;
-    const previous = pending.get(telegramId);
-    const next = (previous ?? Promise.resolve()).then(
-      () => processMessage(message),
-      () => processMessage(message),
-    );
+  const enqueue = async <T>(telegramId: string, run: () => Promise<T>) => {
+    const previous = pending.get(telegramId) ?? Promise.resolve();
+    const next = previous.then(run, run);
     pending.set(telegramId, next);
     try {
       return await next;
@@ -183,5 +183,47 @@ export const createConversationService = ({
     }
   };
 
-  return { handleMessage };
+  const handleMessage = (message: BotMessage) =>
+    enqueue(message.telegramId, () => processMessage(message));
+
+  const startNewLead = ({
+    telegramId,
+    updateId,
+  }: BotNewLead): Promise<BotNewLeadResult> =>
+    enqueue(telegramId, async () => {
+      try {
+        return await db.$transaction(async (tx) => {
+          const client = await getChatClient(tx, telegramId);
+          if (client.reason) return { reply: refusal[client.reason] };
+          await tx.conversation.updateMany({
+            where: {
+              activeFor: client.clientId,
+              lead: { isNot: null },
+              // Пустая /new не оставляет записи. Её повтор не должен
+              // закрывать заявку, появившуюся позже в очереди Telegram.
+              messages:
+                updateId === undefined
+                  ? undefined
+                  : {
+                      none: {
+                        updateId: { gt: updateId },
+                        createdAt: {
+                          gte: new Date(Date.now() - UPDATE_ORDER_WINDOW_MS),
+                        },
+                      },
+                    },
+            },
+            data: { activeFor: null, closedByUpdateId: updateId },
+          });
+          return { reply: ru.newLeadReply };
+        });
+      } catch (error) {
+        // Telegram повторил действие после сохранения следующей заявки.
+        if (!isUniqueConstraint(error, 'Conversation', 'closedByUpdateId'))
+          throw error;
+        return { reply: ru.newLeadReply };
+      }
+    });
+
+  return { handleMessage, startNewLead };
 };

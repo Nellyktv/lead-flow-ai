@@ -19,16 +19,21 @@ import {
   getLeads,
   visibleTrials,
 } from '../service/panel-leads-service.js';
-import { issueTrial, trialId } from '../service/trial-service.js';
+import {
+  createTrialLimiter,
+  issueTrial,
+  trialId,
+} from '../service/trial-service.js';
+import { getClientIp } from '../utils/client-ip.js';
 import { detailRequestSchema, statusRequestSchema } from './leadsRouter.js';
 
 export type TrialBot = string | (() => Promise<string>);
 interface TrialOptions {
   db: PrismaClient;
   trialBotUsername?: TrialBot;
+  cloudflare: boolean;
 }
 const EMPTY = { connected: false, url: null, items: [] };
-const MAX_TRIALS_PER_MINUTE = 60;
 
 const scopeFor = (request: FastifyRequest) => {
   if (getSessionRole(request) === 'owner') return visibleTrials();
@@ -38,7 +43,7 @@ const scopeFor = (request: FastifyRequest) => {
 
 export const trialsRouter: FastifyPluginAsync<TrialOptions> = async (
   app,
-  { db, trialBotUsername },
+  { db, trialBotUsername, cloudflare },
 ) => {
   const username = async () => {
     const value =
@@ -47,19 +52,14 @@ export const trialsRouter: FastifyPluginAsync<TrialOptions> = async (
         : trialBotUsername;
     return value && /^[a-zA-Z0-9_]{5,32}$/u.test(value) ? value : null;
   };
-  let windowStart = Date.now();
-  let requests = 0;
+  const allowTrial = createTrialLimiter();
   app.post(
     '/auth/trial',
     { onRequest: requireSameOrigin },
     async (request, reply) => {
       if (readSession(request) === 'owner')
         return reply.code(409).send({ error: 'owner_session' });
-      if (Date.now() - windowStart >= 60_000) {
-        windowStart = Date.now();
-        requests = 0;
-      }
-      if (++requests > MAX_TRIALS_PER_MINUTE)
+      if (!allowTrial(getClientIp(request, cloudflare)))
         return reply.code(429).send({ error: 'rate_limited' });
       if (!(await username()))
         return reply.code(503).send({ error: 'unavailable' });

@@ -32,6 +32,7 @@ export const createBotController = ({
   logger,
 }: BotControllerOptions) => ({
   start: redeemInvite,
+  newLead: conversation.startNewLead,
   message: async (body: BotMessage, reply: FastifyReply) => {
     try {
       return await conversation.handleMessage(body);

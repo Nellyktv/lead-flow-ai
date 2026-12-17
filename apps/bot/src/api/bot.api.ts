@@ -4,6 +4,7 @@ import {
   botLeadStatusConflictSchema,
   botLeadStatusResultSchema,
   botMessageResultSchema,
+  botNewLeadResultSchema,
   botReplies,
   botStartResultSchema,
   type BotInvite,
@@ -11,6 +12,7 @@ import {
   type BotLeadStatusConflict,
   type BotLeadStatusResult,
   type BotMessage,
+  type BotNewLead,
   type BotStart,
 } from 'shared';
 import { z, type ZodType } from 'zod';
@@ -60,6 +62,8 @@ export const createBotApi = (apiBaseUrl: string, serviceToken: string) => {
       request('POST', '/bot/messages', body, botMessageResultSchema, {
         [HTTP_INTERNAL_SERVER_ERROR]: storageErrorSchema,
       }),
+    newLead: (body: BotNewLead) =>
+      request('POST', '/bot/leads/new', body, botNewLeadResultSchema),
     createInvite: (body: BotInvite) =>
       request('POST', '/bot/invites', body, botInviteResultSchema),
     changeLeadStatus: (leadId: string, body: BotLeadStatus) =>

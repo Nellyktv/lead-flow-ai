@@ -2,6 +2,11 @@ import { Bot, GrammyError, type BotConfig, type Context } from 'grammy';
 import { createBotApi } from './api/bot.api.js';
 import { handleInvite } from './handlers/invite.handler.js';
 import { handleMessage } from './handlers/message.handler.js';
+import {
+  handleNewLead,
+  handleNewLeadCallback,
+  NEW_LEAD_CALLBACK_DATA,
+} from './handlers/new-lead.handler.js';
 import { handleOwnerCard } from './handlers/owner-card.handler.js';
 import { handleStart } from './handlers/start.handler.js';
 import { handleUnsupported } from './handlers/unsupported.handler.js';
@@ -45,6 +50,10 @@ export const createBot = ({
   });
   bot.catch(({ error }) => reportUpdateError(error));
 
+  bot.callbackQuery(
+    NEW_LEAD_CALLBACK_DATA,
+    handleNewLeadCallback(service.newLead),
+  );
   bot.on(
     'callback_query:data',
     handleOwnerCard(ownerCard.changeStatus, ownerTelegramId),
@@ -52,6 +61,7 @@ export const createBot = ({
 
   const privateChat = bot.on('message').chatType('private');
   privateChat.command('start', handleStart(service.start));
+  privateChat.command('new', handleNewLead(service.newLead));
   privateChat.command('invite', handleInvite(service.invite, ownerTelegramId));
   privateChat.on(
     'message:text',

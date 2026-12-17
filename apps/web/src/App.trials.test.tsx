@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { apiError, LEAD, renderApp, resetPanelMocks } from './test/panel';
 import { getSession, loginTrial } from './api/auth.api';
@@ -95,6 +95,39 @@ it.each(['demo', 'owner'] as const)(
   },
   8_000,
 );
+
+it('показывает две заявки одного посетителя и открывает каждую карточку', async () => {
+  vi.mocked(getSession).mockResolvedValue({ role: 'demo' });
+  const items = [TRIAL_LEAD, LEAD];
+  const get = vi.spyOn(api, 'get').mockImplementation(async (path) => {
+    if (path === '/trials')
+      return { data: { ...EMPTY_TRIALS, connected: true, items } };
+
+    const lead = items.find(({ id }) => path === `/trials/${id}`);
+    if (!lead) throw new Error('Неожиданный запрос карточки');
+    return { data: { lead, messages: [] } };
+  });
+  const { user } = renderApp('/leads');
+  const panel = await screen.findByRole('region', {
+    name: 'Мои тестовые заявки',
+  });
+  expect(await within(panel).findAllByRole('link')).toHaveLength(items.length);
+
+  for (const { id, fields } of items) {
+    const path = `/trials/${id}`;
+    const link = await screen.findByRole('link', {
+      name: new RegExp(fields.service, 'u'),
+    });
+    expect(link).toHaveAttribute('href', path);
+    await user.click(link);
+
+    expect(
+      await screen.findByRole('heading', { name: fields.service }),
+    ).toBeVisible();
+    expect(get).toHaveBeenCalledWith(path);
+    await user.click(screen.getByRole('link', { name: 'К списку заявок' }));
+  }
+});
 
 it('разрешает демосессии менять статус личной заявки через отдельный маршрут', async () => {
   vi.mocked(getSession).mockResolvedValue({ role: 'demo' });

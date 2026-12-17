@@ -16,7 +16,10 @@ export const seedDemoLeads = (db: PrismaClient, leads: DemoLead[]) =>
         select: { id: true },
       });
       const clients = await tx.client.findMany({
-        where: { inviteId, conversation: { lead: { isDemo: true } } },
+        where: {
+          inviteId,
+          conversations: { some: { lead: { isDemo: true } } },
+        },
         select: { id: true },
       });
       const clientIds = clients.map(({ id }) => id);
@@ -35,7 +38,7 @@ export const seedDemoLeads = (db: PrismaClient, leads: DemoLead[]) =>
         where: { clientId: { in: clientIds }, lead: null },
       });
       await tx.client.deleteMany({
-        where: { id: { in: clientIds }, conversation: null },
+        where: { id: { in: clientIds }, conversations: { none: {} } },
       });
 
       for (const [index, { messages, ...lead }] of leads.entries()) {
@@ -43,7 +46,7 @@ export const seedDemoLeads = (db: PrismaClient, leads: DemoLead[]) =>
           data: {
             telegramId: `${DEMO_INVITE}:${index + 1}`,
             inviteId,
-            conversation: {
+            conversations: {
               create: {
                 createdAt: messages[0].createdAt,
                 lead: { create: lead },

@@ -27,6 +27,8 @@ export const MODEL_CLIENT = {
 export const CONVERSATION = {
   id: 'test-conversation',
   clientId: CLIENT.id,
+  activeFor: CLIENT.id,
+  closedByUpdateId: null,
   clarificationsAsked: 0,
   createdAt: new Date(0),
 };

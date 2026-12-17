@@ -4,6 +4,7 @@ import {
   botInviteSchema,
   botLeadStatusSchema,
   botMessageSchema,
+  botNewLeadSchema,
   botStartSchema,
   leadIdSchema,
   type BusinessConfig,
@@ -59,6 +60,7 @@ export const botRouter: FastifyPluginAsync<BotOptions> = async (
 
   app.post('/start', validateBody(botStartSchema, controller.start));
   app.post('/messages', validateBody(botMessageSchema, controller.message));
+  app.post('/leads/new', validateBody(botNewLeadSchema, controller.newLead));
   app.post('/invites', validateBody(botInviteSchema, controller.invite));
   app.patch(
     '/leads/:id/status',
